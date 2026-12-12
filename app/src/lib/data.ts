@@ -11,28 +11,6 @@ export interface TreeNode {
 }
 export type Tree = Record<string, TreeNode>;
 
-export interface Trap {
-  id: string;
-  kind: 'punish' | 'danger';
-  epd: string;
-  side: 'w' | 'b';
-  answer: string[];
-  line: string[];
-  bait?: string;
-  refute?: string[];
-  loss: number;
-  freq: number;
-  o: number;
-}
-export interface Puzzle {
-  id: string;
-  fen: string;
-  moves: string[];
-  rating: number;
-  themes: string[];
-  families: number[];
-  plays: number;
-}
 export interface Opening {
   id: number;
   eco: string;
@@ -92,11 +70,11 @@ export async function fetchManifest(): Promise<Manifest> {
   return await r.json();
 }
 
-export const filesFor = (band: number) => ['openings.json', 'puzzles.json.gz', `tree-${band}.json.gz`, `traps-${band}.json.gz`];
+export const filesFor = (band: number) => ['openings.json', `tree-${band}.json.gz`];
 /** Files the app does without: fetched when the manifest lists them, never blocking a launch. */
 export const optionalFor = (band: number) => [`ideas-${band}.json.gz`];
 
-export interface Loaded { tree: Tree; traps: Trap[]; puzzles: Puzzle[]; openings: Opening[]; ideas: Ideas; version: string; band: number }
+export interface Loaded { tree: Tree; openings: Opening[]; ideas: Ideas; version: string; band: number }
 
 /**
  * Make sure every file for `band` is stored locally, downloading what is missing
@@ -136,18 +114,16 @@ export async function ensureFiles(band: number, progress?: (done: number, total:
 }
 
 export async function loadBand(band: number): Promise<Loaded> {
-  const [o, p, t, r, m] = await db.data.bulkGet(['openings.json', 'puzzles.json.gz', `tree-${band}.json.gz`, `traps-${band}.json.gz`, 'manifest.json']);
-  if (!o?.bytes || !p?.bytes || !t?.bytes || !r?.bytes) throw new Error(`Data for band ${band} is not stored`);
-  const [openings, puzzles, tree, traps] = await Promise.all([
+  const [o, t, m] = await db.data.bulkGet(['openings.json', `tree-${band}.json.gz`, 'manifest.json']);
+  if (!o?.bytes || !t?.bytes) throw new Error(`Data for band ${band} is not stored`);
+  const [openings, tree] = await Promise.all([
     gunzipText(o.bytes).then(JSON.parse),
-    gunzipText(p.bytes).then(JSON.parse),
-    gunzipText(t.bytes).then(JSON.parse),
-    gunzipText(r.bytes).then(JSON.parse)
+    gunzipText(t.bytes).then(JSON.parse)
   ]);
   const i = await db.data.get(`ideas-${band}.json.gz`);
   let ideas: Ideas = {};
   try { if (i?.bytes) ideas = JSON.parse(await gunzipText(i.bytes)); } catch { /* without ideas, Learn reads the board only */ }
-  return { openings, puzzles, tree, traps, ideas, version: m?.version ?? '', band };
+  return { openings, tree, ideas, version: m?.version ?? '', band };
 }
 
 /** Is a newer data version published? */

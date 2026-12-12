@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Chess } from 'chess.js';
   import { route, go, run, app } from '../lib/state.svelte';
-  import { model, data, movesAt, nameOf, stageAt, deviations, adoptPath, learnRound, subtreeNew, subtreeTraps, drillLine, drillTrapItems, trapPreview, puzzlePreview, getCtx } from '../lib/model.svelte';
+  import { model, data, movesAt, nameOf, stageAt, deviations, adoptPath, learnRound, subtreeNew, drillLine, getCtx } from '../lib/model.svelte';
   import { epdAfter, epdOf, child, san, sans, turnOf, evalGlyph, evalText, fenOf, dests as destsOf, type Side } from '../lib/chess';
   import { replies } from '../lib/srs/lines';
   import type { Item } from '../lib/session';
@@ -37,7 +37,6 @@
   let confirmDev = $state<{ epd: string; uci: string; ply: number }[] | null>(null);
   let drillOpen = $state(false);
   let rare = $state(false);
-  let preview = $state<'punish' | 'danger' | 'puzzles' | null>(null);
   let showRare = $state(false);
   // follow the URL when another screen (or a link here) opens a position
   let lastRoute = route.path;
@@ -49,7 +48,7 @@
     side = (p.get('side') as Side) ?? side;
     setPath(p.get('p')?.split(' ').filter(Boolean) ?? []);
   });
-  $effect(() => { void path; showRare = false; preview = null; });
+  $effect(() => { void path; showRare = false; });
 
   const epd = $derived(epdAfter(path));
   const pos = $derived.by(() => {
@@ -61,14 +60,11 @@
   const name = $derived(nameOf(epd, path));
   const mine = $derived.by(() => { void model.rev; return pos.turn === side ? movesAt(side, epd) : []; });
   const ctx = getCtx();
-  const punishAfter = $derived(new Set((node?.m ?? []).filter(([u]) => { const t = ctx?.punishAt.get(child(epd, u)); return !!t; }).map(([u]) => u)));
-  const dangerHere = $derived(new Set((data()?.traps ?? []).filter((t) => t.kind === 'danger' && t.epd === epd).map((t) => t.bait!)));
   const rows = $derived((node?.m ?? []).map(([u, g, w, d, b]) => {
     const t = w + d + b || 1;
     const c = data()?.tree[child(epd, u)];
     return { u, san: san(epd, u), g, freq: node!.g ? g / node!.g : 0, w: Math.round((w / t) * 100), d: Math.round((d / t) * 100), b: Math.round((b / t) * 100), cp: c?.e ?? null };
   }));
-  const traps = $derived.by(() => { void model.rev; return subtreeTraps(side, path); });
   const newBelow = $derived.by(() => { void model.rev; return subtreeNew(side, path).length; });
 
   const hits = $derived.by(() => {
@@ -119,18 +115,12 @@
   }
 
   // ---------- Drill from here
-  function drill(mode: 'lines' | 'traps' | 'mixed') {
+  function drill() {
     const at = path.slice();
-    const trapItems = drillTrapItems(side, at);
-    if (mode === 'traps' && !trapItems.length) { say('No traps or puzzles start below this position.'); return; }
-    const first = mode === 'traps' ? trapItems.slice(0, 1) : [drillLine(side, at, rare)].filter((x): x is Item => !!x);
-    if (!first.length) { say('The tree ends here: there is nothing to drill.'); return; }
-    let n = 0, ti = mode === 'traps' ? 1 : 0;
-    run.items = first; run.mode = 'drill'; run.title = name[1]; run.rare = rare;
+    const first = drillLine(side, at, rare);
+    if (!first) { say('The tree ends here: there is nothing to drill.'); return; }
+    run.items = [first]; run.mode = 'drill'; run.title = name[1]; run.rare = rare;
     run.more = () => {
-      n++;
-      const wantTrap = mode === 'traps' || (mode === 'mixed' && n % 2 === 1 && trapItems.length);
-      if (wantTrap) { const t = trapItems[ti++ % trapItems.length]; return t ? [{ ...t }] : []; }
       const l = drillLine(side, at, rare);
       return l ? [l] : [];
     };
@@ -138,7 +128,6 @@
     fly();
     go('/train');
   }
-  function previewTrap(i: Item) { run.items = [i]; run.mode = 'drill'; run.title = 'Preview'; run.more = undefined; go('/train'); }
 
   let sx = 0;
   // desktop: pointing at a move draws it on the board and shows where it leads
@@ -219,9 +208,7 @@
   {#if drillOpen}
     <div class="card drillbox">
       <div class="row" style="gap:8px">
-        <button class="btn sm grow" onclick={() => drill('lines')}>Lines</button>
-        <button class="btn sm quiet grow" onclick={() => drill('traps')}>Traps</button>
-        <button class="btn sm quiet grow" onclick={() => drill('mixed')}>Mixed</button>
+        <button class="btn sm grow" onclick={drill}>Drill your lines from here</button>
       </div>
       <label class="rr"><span class="grow"><b>Rare replies</b><br /><span class="t-small">Pick evenly among every reply ≥ {app.replyPct}%</span></span><input type="checkbox" role="switch" bind:checked={rare} /></label>
       <p class="t-small">Drill never changes your schedule.</p>
@@ -243,8 +230,6 @@
             <span class="marks">
               {#if isMineRow(m.u)}<span class="mk star" title="Your move"><Icon name="star" size={14} fill /></span>{#if st}<Plies stage={st} size={14} />{/if}
               {:else if defRow(m.u)}<span class="mk dot" title="Default move"></span>{/if}
-              {#if punishAfter.has(m.u)}<span class="mk sw" title="A Punish trap follows"><Icon name="sword" size={14} /></span>{/if}
-              {#if dangerHere.has(m.u)}<span class="mk wr" title="Danger: popular but losing"><Icon name="warn" size={14} /></span>{/if}
             </span>
           </span>
           <span class="pct"><b>{pctOf(m)}%</b><small>{m.g.toLocaleString('en')}</small></span>
@@ -278,25 +263,6 @@
 
   </div>
 
-  <div class="pane c">
-  <div class="sect"><h2 class="t-head">Traps below this position</h2></div>
-  <section class="card traps">
-    {#if traps.punish.length + traps.danger.length + traps.puzzles.length}
-      <button onclick={() => (preview = preview === 'punish' ? null : 'punish')} disabled={!traps.punish.length}><b class="t-num">{traps.punish.length}</b><span>Punish</span></button>
-      <button onclick={() => (preview = preview === 'danger' ? null : 'danger')} disabled={!traps.danger.length}><b class="t-num">{traps.danger.length}</b><span>Danger</span></button>
-      <button onclick={() => (preview = preview === 'puzzles' ? null : 'puzzles')} disabled={!traps.puzzles.length}><b class="t-num">{traps.puzzles.length}</b><span>Puzzles</span></button>
-    {:else}
-      <p class="t-small">No traps or puzzles for {side === 'w' ? 'White' : 'Black'} start below this position.</p>
-    {/if}
-  </section>
-  {#if preview}
-    <ul class="card plist">
-      {#each (preview === 'puzzles' ? traps.puzzles.slice(0, 12).map(puzzlePreview) : (preview === 'punish' ? traps.punish : traps.danger).slice(0, 12).map(trapPreview)) as it}
-        <li><button onclick={() => previewTrap(it)}><span class="grow"><span class="t-name pn">{it.label}</span><span class="t-small">{it.source}</span></span><Icon name="play" size={18} /></button></li>
-      {/each}
-    </ul>
-  {/if}
-  </div>
 </div>
 
 {#if hover && lead}
@@ -385,19 +351,10 @@
   .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 12px 6px 0; font-size: 12.5px; color: var(--ink-2); }
   .legend > span { display: inline-flex; align-items: center; gap: 5px; }
   .foot { padding: 8px 6px 0; }
-  .traps { display: flex; gap: 8px; }
-  .traps button { flex: 1; display: flex; flex-direction: column; align-items: flex-start; text-align: left; min-height: 56px; border-radius: 12px; }
-  .traps button:disabled { opacity: 0.5; }
-  .traps b { font-size: 28px; }
-  .traps span { font-size: 13px; color: var(--ink-2); }
-  .plist { list-style: none; margin: 10px 0 0; padding: 4px; }
-  .plist button { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; min-height: 56px; padding: 6px 10px; border-radius: 12px; }
-  .plist li + li { border-top: 1px solid var(--ground); }
-  .pn { display: block; font-size: 16px; line-height: 1.15; }
   .sheet-bg { position: fixed; inset: 0; z-index: 60; background: rgba(13, 16, 36, 0.45); }
   .dialog { position: fixed; z-index: 61; left: 16px; right: 16px; top: 22%; max-width: 480px; margin: 0 auto; padding: 20px; animation: rise 220ms var(--ease) both; }
 
-  /* wide screens: the board and its actions stay on the left at the screen's height, the moves and traps beside it */
+  /* wide screens: the board and its actions stay on the left at the screen's height, the moves beside it */
   @media (orientation: landscape) and (min-width: 760px) and (min-height: 540px) {
     .screen.ex {
       /* room above for the name and moves, below for the buttons and the tab bar */
@@ -410,7 +367,6 @@
     .ex .top { grid-area: top; }
     .ex .a { grid-area: a; position: sticky; top: 0; }
     .ex .b { grid-area: b; }
-    .ex .c { grid-area: c; }
     .ex .where { margin-top: 4px; }
     .ex .crumbs { margin: 10px 0 0; padding: 0; flex-wrap: wrap; }
     .ex .list { margin-top: 0; }
@@ -428,7 +384,6 @@
     .ex .top { grid-area: top; }
     .ex .a { grid-area: a; }
     .ex .b { grid-area: b; }
-    .ex .c { grid-area: c; }
     .ex .where { margin-top: 0; }
     .ex .where .nm { font-size: 20px; }
     .ex .crumbs { margin: 6px 0 0; padding: 0; }
@@ -446,7 +401,6 @@
     .ex .top { grid-area: top; }
     .ex .a { grid-area: a; position: sticky; top: 0; }
     .ex .b { grid-area: b; }
-    .ex .c { grid-area: c; }
     .ex :global(.t-display) { font-size: 30px; }
     .ex .screen-head { margin-bottom: 12px; align-items: center; }
     .ex .where { margin: 0 0 12px; min-height: 84px; }
@@ -462,21 +416,15 @@
     .ex .list { margin-top: 12px; }
     .ex .mv { min-height: 50px; transition: background 120ms; }
     .ex .mv:hover, .ex .mv.pointed { background: var(--cobalt-tint); }
-    .ex .more:hover, .ex .edit:hover, .ex .plist button:hover, .ex .hits button:hover { background: var(--ground); }
-    .ex .traps button:not(:disabled) { padding: 6px 10px; margin: -6px -10px; transition: background 120ms; }
-    .ex .traps button:not(:disabled):hover { background: var(--ground); }
-    .ex .sect { margin-top: 20px; }
+    .ex .more:hover, .ex .edit:hover, .ex .hits button:hover { background: var(--ground); }
     .lead { display: block; position: fixed; z-index: 45; width: 220px; padding: 10px 10px 12px; border-radius: 18px; pointer-events: none; box-shadow: 0 24px 50px -18px rgba(13, 16, 36, 0.5), 0 0 0 1px var(--line); animation: rise 140ms var(--ease) both; }
     .lead .ln { font-size: 16px; line-height: 1.15; margin-top: 10px; }
     .lead .t-small { margin-top: 2px; font-size: 12.5px; }
   }
-  /* from 1600: search, traps and puzzles get a column of their own */
+  /* from 1600: search gets a column of its own */
   @media (min-width: 1600px) and (min-height: 600px) {
     .screen.ex { grid-template-columns: var(--bw) minmax(380px, 480px) minmax(300px, 380px); grid-template-rows: auto 1fr; grid-template-areas: 'a b top' 'a b c'; --bw: min(calc(100dvh - 258px), calc(100% - 800px), 820px); }
     .ex .list { margin-top: 0; }
-    .ex .c .sect { margin-top: 18px; }
-    .ex .traps { flex-direction: column; gap: 14px; }
-    .ex .traps button { flex-direction: row; align-items: baseline; gap: 10px; min-height: 44px; }
   }
   .dialog ul { margin: 10px 0 0; padding-left: 18px; font-size: 15px; }
   .dialog li { margin: 4px 0; }

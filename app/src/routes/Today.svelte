@@ -2,7 +2,7 @@
   import { app, go, run } from '../lib/state.svelte';
   import { catchUpDay, startCatchUp, stopCatchUp, studyDay } from '../lib/model.svelte';
   import { shouldOffer, suggestDays, daysAway } from '../lib/srs/catchup';
-  import { model, todayCounts, itemsFor, requeue, arcade, allCards, grantExtraNew, mastering, learnRound, learnNext, drillLine, type Mastery } from '../lib/model.svelte';
+  import { model, todayCounts, itemsFor, requeue, allCards, grantExtraNew, mastering, learnRound, learnNext, drillLine, type Mastery } from '../lib/model.svelte';
   import { levelOf, xpToday } from '../lib/game';
   import { countup } from '../lib/countup';
   import { greet } from '../lib/voice';
@@ -65,14 +65,6 @@
     run.items = itemsFor(q); run.mode = 'today'; run.title = 'Extra new moves'; run.more = () => requeue();
     go('/train');
   }
-  /** endless positions with their own rating; nothing here reaches the cards */
-  function playArcade() {
-    const a = arcade();
-    const first = a.next();
-    if (!first.length) return;
-    run.items = first; run.mode = 'drill'; run.title = 'Arcade'; run.rare = false; run.more = () => a.next(); run.arcade = a.result;
-    go('/train');
-  }
   // the game layer
   const lvl = $derived(levelOf(app.xp));
   const xp = $derived.by(() => { void app.xpToday; void app.xpDay; return xpToday(); });
@@ -80,15 +72,6 @@
   const lit = $derived(stats?.week[todayIdx] ?? false);
   const mins = $derived(Math.max(1, Math.round((counts.due * 8 + counts.fresh * 25) / 60)));
   const say = $derived(greet({ streak: stats?.streak ?? 0, lit, left: counts.queue.length, done: counts.done, goal: goalPct >= 1, fresh: allCards().size === 0 && counts.done === 0, mins, froze: !!stats?.frozen.has(369) }));
-  const rep = $derived(stats?.report ?? null);
-  const delta = $derived(rep?.before && rep.recent.eval10 !== null && rep.before.eval10 !== null ? rep.recent.eval10 - rep.before.eval10 : null);
-  const proof = $derived.by(() => {
-    if (!rep || rep.recent.eval10 === null) return '';
-    const now = fmt(rep.recent.eval10);
-    if (delta !== null && delta >= 0.15) return `You now leave the opening at ${now} on average, up from ${fmt(rep.before!.eval10)}. The work is showing.`;
-    if (delta !== null && delta <= -0.15) return `You leave the opening at ${now}, down from ${fmt(rep.before!.eval10)}. See which replies took you out of book in Repertoire.`;
-    return `You leave the opening at ${now} on average. ${rep.recent.covered >= 70 ? 'Your lines covered most of what you met.' : 'Opponents left your lines often: see Uncovered in Repertoire.'}`;
-  });
   const HUES = ['#254bd2', '#c82611', '#018359', '#a77602', '#844bc6', '#067c8e'];
   const ms = $derived(mastering());
   const openTree = (m: Mastery) => go(`/tree?side=${m.side}&p=${encodeURIComponent(m.path.join(' '))}`);
@@ -96,19 +79,17 @@
   function train(m: Mastery) {
     const first = learnRound(m.side, m.path);
     if (first.length) {
-      run.items = first; run.mode = 'learn'; run.title = m.name; run.arcade = undefined;
+      run.items = first; run.mode = 'learn'; run.title = m.name;
       run.more = (missed: Item[]) => [...missed.map((x) => ({ ...x, asks: Object.fromEntries(Object.entries(x.asks).map(([k, a]) => [k, { ...a, intro: false, graded: false }])), prompt: 'Your move', spec: undefined })), ...learnRound(m.side, m.path)];
       return go('/train');
     }
     const l = drillLine(m.side, m.path, false);
     if (!l) return;
-    run.items = [l]; run.mode = 'drill'; run.title = m.name; run.arcade = undefined;
+    run.items = [l]; run.mode = 'drill'; run.title = m.name;
     run.more = () => { const n = drillLine(m.side, m.path, false); return n ? [n] : []; };
     go('/train');
   }
-  const kindLine: Record<string, string> = { line: 'Review', new: 'New move', punish: 'Punish', danger: 'Danger', puzzle: 'Puzzle', mistake: 'Your mistake', drill: 'Drill' };
-  const spark = (v: number[]) => v.length < 2 ? '' : v.map((y, i) => `${i ? 'L' : 'M'}${(i / (v.length - 1)) * 300} ${20 - Math.max(-2, Math.min(2, y)) * 12}`).join(' ');
-  const fmt = (x: number | null) => (x === null ? '—' : (x >= 0 ? '+' : '−') + Math.abs(x).toFixed(1));
+  const kindLine: Record<string, string> = { line: 'Review', new: 'New move', drill: 'Drill' };
 </script>
 
 {#snippet head()}
@@ -171,8 +152,7 @@
       <h2 class="t-name name">Done for today</h2>
       <p class="sub">{nextDue ? `${nextDue.n} card${nextDue.n === 1 ? '' : 's'} come${nextDue.n === 1 ? 's' : ''} back ${whenText(nextDue.at)}.` : `Nothing else is due until tomorrow, ${rollText}.`}</p>
       <div class="row" style="margin-top:22px">
-        <button class="btn grow" onclick={playArcade}><Icon name="sword" size={18} /> Arcade</button>
-        <button class="btn quiet" onclick={extra}><Icon name="plus" size={18} /> 5 new</button>
+        <button class="btn grow" onclick={extra}><Icon name="plus" size={18} /> 5 new moves</button>
       </div>
     {/if}
     <div class="edge" aria-hidden="true"></div>
@@ -257,22 +237,10 @@
   </div>
 {/snippet}
 
-{#snippet arcadeCard()}
-  <section class="card arc">
-    <div class="grow">
-      <h3 class="t-head">Arcade</h3>
-      <p class="t-small">Endless Lichess puzzles from your openings, at your level. Your cards stay as they are.</p>
-      <p class="arcnum"><span><b class="t-num">{app.arcadeRating}</b> rating</span><span class="fl"><Icon name="flame" size={17} fill /><b class="t-num">{app.arcadeBest}</b> best streak</span><span><b class="t-num">{app.arcadeSolved}</b> solved</span></p>
-    </div>
-    <button class="btn" onclick={playArcade} aria-label="Play Arcade"><Icon name="play" size={20} fill /></button>
-  </section>
-{/snippet}
-
 {#snippet syncing()}
-  {#if sync.analysing || sync.running}
+  {#if sync.running && sync.text}
     <div class="card syncing" role="status">
       <p class="t-small">{sync.text}</p>
-      {#if sync.total}<div class="meter"><i style="width:{(sync.done / sync.total) * 100}%"></i></div>{/if}
     </div>
   {/if}
 {/snippet}
@@ -318,33 +286,6 @@
   {/if}
 {/snippet}
 
-{#snippet games()}
-  <section class="card games">
-    <div><h3 class="t-head">Is it working?</h3><p class="t-small">Your last {rep?.recent.games ?? 10} analysed games against the ones before</p></div>
-    {#if rep && proof}
-      <div class="proof"><Mascot mood={delta !== null && delta <= -0.15 ? 'think' : 'cheer'} size={44} still /><p>{proof}</p></div>
-      <dl class="rep">
-        <div><dd class="t-num">{fmt(rep.recent.eval10)}</dd><dt>after move 10{#if delta !== null}<b class:up={delta >= 0}>{delta >= 0 ? '▲' : '▼'} {Math.abs(delta).toFixed(1)}</b>{/if}</dt></div>
-        <div><dd class="t-num">{rep.recent.covered}<small>%</small></dd><dt>inside your lines</dt></div>
-        <div><dd class="t-num">{rep.recent.win}<small>%</small></dd><dt>won</dt></div>
-      </dl>
-    {/if}
-    {#if stats && stats.spark10.length > 1}
-      <svg viewBox="-4 -6 308 52" preserveAspectRatio="none" aria-hidden="true">
-        <line x1="0" x2="300" y1="20" y2="20" stroke="var(--line)" stroke-dasharray="3 4" />
-        <path d={spark(stats.spark15)} fill="none" stroke="var(--birch-3)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
-        <path d={spark(stats.spark10)} fill="none" stroke="var(--cobalt)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
-      </svg>
-      <div class="legend">
-        <span><i style="background:var(--cobalt)"></i>After move 10 <b>{fmt(stats.avg10)}</b></span>
-        <span><i style="background:var(--birch-3)"></i>After move 15 <b>{fmt(stats.avg15)}</b></span>
-      </div>
-    {:else}
-      <p class="t-small empty">{app.username || app.lichessUser ? 'Appears once a few of your games are analysed.' : 'Add your chess.com or Lichess name in Settings to see how you leave the opening.'}</p>
-    {/if}
-  </section>
-{/snippet}
-
 {#if desk.on}
   <!-- desktop: a dashboard. The work on the left, the state of things on the right (DESIGN.md, "Desktop") -->
   <div class="screen today">
@@ -360,9 +301,7 @@
         {@render birch()}
         {@render goal()}
         {@render duo()}
-        {@render arcadeCard()}
         {@render syncing()}
-        {@render games()}
         {@render banners()}
       </div>
     </div>
@@ -375,11 +314,9 @@
     {@render hero()}
     {@render catchUp()}
     {@render mastery()}
-    {@render arcadeCard()}
     {@render syncing()}
     {@render duo()}
     {@render banners()}
-    {@render games()}
   </div>
 {/if}
 
@@ -393,14 +330,6 @@
   .chs { display: flex; gap: 3px; height: 6px; }
   .chs i { border-radius: 3px; background: var(--line); overflow: hidden; min-width: 0; }
   .chs b { display: block; height: 100%; background: var(--cobalt); border-radius: 3px; }
-  .proof { display: flex; align-items: center; gap: 10px; margin-top: 12px; padding: 10px 12px; border-radius: 16px; background: var(--ground); font-size: 14.5px; line-height: 1.32; }
-  .rep { display: flex; gap: 8px; margin: 10px 0 0; }
-  .rep div { flex: 1; background: var(--ground); border-radius: 14px; padding: 10px 10px 8px; }
-  .rep dd { margin: 0; font-size: 24px; line-height: 1; }
-  .rep dd small { font-size: 14px; color: var(--ink-3); }
-  .rep dt { font-size: 11.5px; color: var(--ink-2); margin-top: 4px; }
-  .rep dt b { display: block; color: var(--warn-text); font-size: 11.5px; }
-  .rep dt b.up { color: var(--good-text); }
   /* the two things that are alive on this screen: the flame once today counts, and the way in */
   .pillb.lit :global(svg) { transform-origin: 50% 90%; animation: flick 1.7s ease-in-out infinite; }
   @keyframes flick { 0%, 100% { transform: scale(1) rotate(0); } 30% { transform: scale(1.12, 1.2) rotate(-4deg); } 60% { transform: scale(0.96, 1.06) rotate(3deg); } }
@@ -449,12 +378,6 @@
   .up { font-size: 14px; font-weight: 650; color: var(--walnut); position: relative; }
   .name { font-size: 46px; line-height: 0.98; margin-top: 4px; max-width: 250px; position: relative; }
   .sub { margin-top: 8px; font-size: 15px; color: var(--walnut); position: relative; max-width: 240px; }
-  .arc { display: flex; align-items: center; gap: 14px; }
-  .arc .btn { flex: none; width: 60px; min-height: 60px; padding: 0; border-radius: 20px; }
-  .arcnum { margin-top: 10px; font-size: 13px; color: var(--ink-2); display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; }
-  .arcnum .fl { display: inline-flex; align-items: baseline; gap: 2px; }
-  .arcnum .fl :global(svg) { color: #f87e1a; align-self: center; }
-  .arcnum b { font-size: 20px; color: var(--ink); margin-right: 2px; }
   .counts { display: flex; gap: 8px; margin: 22px 0 18px; }
   .counts div { flex: 1; background: rgba(255, 255, 255, 0.55); border-radius: 16px; padding: 10px 12px 9px; }
   .counts dd { margin: 0; font-size: 30px; line-height: 1; }
@@ -470,7 +393,6 @@
   .counts dt { font-size: 12.5px; font-weight: 600; color: var(--walnut); margin-top: 3px; }
 
   .syncing { margin-top: 12px; }
-  .syncing .meter { margin: 10px 0 0; }
   .duo { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
   .pct { font-size: 44px; line-height: 1; margin: 2px 0 10px; }
   .pct small { font-size: 22px; margin-left: 2px; color: var(--ink-3); }
@@ -492,12 +414,6 @@
   .banner .t-small { color: var(--sun-ink); }
   .banner.risk { align-items: flex-start; }
   .banner .x { width: 44px; height: 44px; margin: -10px -10px -10px 0; display: grid; place-items: center; flex: none; }
-  .games { margin-top: 12px; }
-  .games svg { width: 100%; height: 76px; margin: 12px 0 8px; overflow: visible; }
-  .games .empty { margin-top: 10px; }
-  .legend { display: flex; gap: 18px; font-size: 13px; color: var(--ink-2); }
-  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; }
-  .legend b { color: var(--ink); margin-left: 4px; }
 
   /* ---------- desktop: the dashboard (DESIGN.md, "Desktop") ---------- */
   @media (min-width: 1024px) and (min-height: 600px) {
@@ -535,14 +451,14 @@
     .qleg span { display: inline-flex; align-items: center; gap: 6px; }
     .qleg i { width: 10px; height: 10px; border-radius: 3px; }
     .qleg b { color: var(--ink); }
-    .k-line { background: var(--cobalt); } .k-new { background: var(--st-learning); } .k-punish { background: var(--good); } .k-danger { background: var(--bad); } .k-puzzle { background: var(--sun); } .k-mistake { background: #844bc6; } .k-drill { background: var(--ink-3); }
+    .k-line { background: var(--cobalt); } .k-new { background: var(--st-learning); } .k-drill { background: var(--ink-3); }
     .qlist { list-style: none; margin: 6px 0 0; padding: 0; }
     .qlist li { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 6px 0; border-top: 1px solid var(--ground); }
     .qn { flex: none; width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; background: var(--ground); font-size: 13px; color: var(--ink-2); }
     .qname { display: block; font-size: 17px; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .qord { display: block; font-size: 12.5px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .qk { flex: none; height: 24px; padding: 0 9px; border-radius: 8px; display: inline-grid; place-items: center; font-size: 12px; font-weight: 700; color: #fff; }
-    .qk.k-puzzle { color: #3c2a0b; } .qk.k-new { color: #2f1d11; }
+    .qk.k-new { color: #2f1d11; }
     .qmore { margin-top: 6px; }
   }
   @media (min-width: 1280px) and (min-height: 600px) {

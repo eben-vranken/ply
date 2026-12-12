@@ -4,20 +4,19 @@ import type { Card as FsrsCard } from 'ts-fsrs';
 import type { Side } from './chess';
 
 /** Dexie schema version: every change to the stores bumps it and adds a version() block. */
-export const DB_VERSION = 4;
+export const DB_VERSION = 5;
 /**
  * Backup file format (docs/backup-format.md, `schemaVersion`): bumps whenever what the
  * file holds changes shape. Every older version stays importable.
  * 2: Arcade's miss memory is a `settings` row (key "arcade"); it lived in localStorage before.
  * 3: the `book` table: opponent replies you added yourself (imported PGN, Explore).
  * 4: rows carry `updatedAt` (sync change time) and the "app" settings row its per-key `stamps`.
+ * 5: opening move cards only: no `games` table, no trap, puzzle or mistake cards, no Arcade row.
  */
-export const BACKUP_VERSION = 4;
+export const BACKUP_VERSION = 5;
 
-/** Arcade: positions you missed (key → solves still needed) and the ones seen lately. */
-export interface ArcadeMemory { miss: Record<string, number>; recent: string[] }
-
-export type CardType = 'move' | 'punish' | 'danger' | 'puzzle' | 'mistake';
+/** Every card is one of your opening moves. */
+export type CardType = 'move';
 export type Mode = 'today' | 'learn' | 'drill-again';
 /**
  * Keep going (removed) logged its reviews as 'extra': real reviews of due cards, graded like
@@ -29,29 +28,14 @@ export interface CardRow extends Tracked {
   id: string;
   type: CardType;
   side: Side;
-  /** position shown on the card (for puzzles: after the opponent's first move) */
+  /** position before your move */
   epd: string;
   /** the expected first move (UCI) */
   move: string;
-  /** your moves, opponent replies auto-played between */
-  answer: string[];
-  /** full sequence: answer moves and replies */
-  line: string[];
-  /** mistake cards: every move within 30 cp of best */
-  accepted?: string[];
-  /** mistake cards: the move played in the game */
-  played?: string;
-  bait?: string;
-  refute?: string[];
   /** opening name and ECO, e.g. "Italian Game (C50)" */
   label: string;
   /** most common move order reaching the position, UCI from the start */
   path?: string[];
-  /** "Punish · played by 6% at your band" / "From your game vs X, date" */
-  source?: string;
-  /** puzzles: start FEN before the auto-played first move */
-  fen?: string;
-  ref?: string; // trap id, puzzle id or game url
   opening?: number;
   fsrs: FsrsCard;
   due: number;
@@ -59,8 +43,6 @@ export interface CardRow extends Tracked {
   created: number;
   /** lapses in the last reviews, maintained for the Weakest list */
   lapses: number;
-  /** mistake cards: win% lost in the game */
-  loss?: number;
 }
 
 export interface ReviewRow extends Tracked {
@@ -100,23 +82,6 @@ export interface BookRow extends Tracked {
   replies: string[];
 }
 
-export interface GameRow extends Tracked {
-  url: string;
-  pgn: string;
-  colour: Side;
-  opponent: string;
-  result: 'win' | 'loss' | 'draw';
-  date: number;
-  timeClass: string;
-  rating?: number;
-  /** eval after each ply, cp from White, null where not analysed */
-  evals: (number | null)[];
-  analyzed: 0 | 1;
-  mistakes?: string[];
-  /** first opponent reply your lines do not cover (UCI path from the start) */
-  uncovered?: string[];
-}
-
 export interface DataRow {
   name: string;
   bytes?: ArrayBuffer;
@@ -140,7 +105,7 @@ export interface TombRow { t: SyncedTable; k: string; at: number }
 export interface MetaRow { key: string; value: unknown }
 
 /** The tables that sync. The opening data (`data`) never does. */
-export const SYNCED = ['settings', 'repertoire', 'book', 'cards', 'reviews', 'games'] as const;
+export const SYNCED = ['settings', 'repertoire', 'book', 'cards', 'reviews'] as const;
 export type SyncedTable = (typeof SYNCED)[number];
 
 export class PlyDB extends Dexie {
@@ -148,7 +113,6 @@ export class PlyDB extends Dexie {
   repertoire!: Table<RepRow, [Side, string]>;
   cards!: Table<CardRow, string>;
   reviews!: Table<ReviewRow, number>;
-  games!: Table<GameRow, string>;
   book!: Table<BookRow, [Side, string]>;
   data!: Table<DataRow, string>;
   tomb!: Table<TombRow, [string, string]>;
@@ -186,6 +150,11 @@ export class PlyDB extends Dexie {
         if (t === 'settings' && r.key === 'app' && r.value && typeof r.value === 'object') r.stamps = Object.fromEntries(Object.keys(r.value).map((k) => [k, now]));
       });
     });
+    // 5: openings only, and a fresh start. The games table goes, and every bit of progress on this
+    // device is cleared once (settings, repertoire, cards, reviews, sync state); the opening data stays.
+    this.version(5).stores({ games: null }).upgrade(async (tx) => {
+      for (const t of [...SYNCED, 'tomb', 'meta']) await tx.table(t).clear();
+    });
     if (track) for (const t of SYNCED) {
       const table = this.table(t);
       table.hook('creating', (_k, obj: Tracked) => { obj.updatedAt = Date.now(); });
@@ -206,7 +175,6 @@ export function rowKey(t: SyncedTable, r: Record<string, unknown>): string {
     case 'repertoire': case 'book': return r.side + '|' + r.epd;
     case 'cards': return r.id as string;
     case 'reviews': return r.cardId + '|' + r.at;
-    case 'games': return r.url as string;
   }
 }
 

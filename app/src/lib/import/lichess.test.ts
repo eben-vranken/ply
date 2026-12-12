@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { studyRef, lichessFetch, studyPgn, gamesQuery, lichessGames, lichessRow, RETRY_AFTER_429, type LichessGame } from './lichess';
+import { studyRef, lichessFetch, studyPgn, RETRY_AFTER_429 } from './lichess';
 
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
@@ -40,28 +40,5 @@ describe('requests to Lichess', () => {
   it('explains a private study', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 404 })));
     await expect(studyPgn('abcd1234')).rejects.toThrow(/public/);
-  });
-
-  it('asks for the PGN inside each JSON line and reads the stream', async () => {
-    expect(gamesQuery({ since: 5, rated: true, perfTypes: ['rapid', 'blitz'] })).toBe('pgnInJson=true&clocks=false&evals=false&opening=false&moves=true&tags=true&finished=true&since=5&rated=true&perfType=rapid%2Cblitz');
-    const lines = [{ id: 'a', pgn: '1. e4 *' }, { id: 'b', pgn: '1. d4 *' }].map((g) => JSON.stringify(g)).join('\n') + '\n';
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(lines)));
-    const gs = await lichessGames('someone', {});
-    expect(gs.map((g) => g.id)).toEqual(['a', 'b']);
-  });
-});
-
-describe('Lichess games as stored games', () => {
-  const g: LichessGame = { id: 'abcdefgh', rated: true, variant: 'standard', speed: 'rapid', createdAt: 1000, lastMoveAt: 2000, status: 'mate', winner: 'black',
-    players: { white: { user: { name: 'Alice', id: 'alice' }, rating: 1500 }, black: { user: { name: 'Bob', id: 'bob' }, rating: 1600 } }, pgn: '1. e4 e5 *' };
-  it('finds your colour, the result and the opponent', () => {
-    expect(lichessRow(g, 'Bob')).toMatchObject({ url: 'https://lichess.org/abcdefgh', colour: 'b', opponent: 'Alice', result: 'win', rating: 1600, date: 2000, timeClass: 'rapid', analyzed: 0 });
-    expect(lichessRow(g, 'alice')!.result).toBe('loss');
-    expect(lichessRow({ ...g, winner: undefined }, 'alice')!.result).toBe('draw');
-    expect(lichessRow({ ...g, speed: 'correspondence' }, 'alice')!.timeClass).toBe('daily');
-  });
-  it('skips other variants and games you are not in', () => {
-    expect(lichessRow({ ...g, variant: 'chess960' }, 'alice')).toBe(null);
-    expect(lichessRow(g, 'carol')).toBe(null);
   });
 });

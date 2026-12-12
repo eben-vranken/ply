@@ -35,8 +35,8 @@ export function addXp(n: number): { level: Level | null; goal: boolean } {
 }
 
 /** XP for one finished position. */
-export function xpFor(kind: 'card' | 'intro' | 'drill' | 'arcade', clean: boolean, combo: number): number {
+export function xpFor(kind: 'card' | 'intro' | 'drill', clean: boolean, combo: number): number {
   if (kind === 'intro') return 5;
-  const base = kind === 'card' ? (clean ? 10 : 4) : kind === 'arcade' ? (clean ? 8 : 2) : clean ? 5 : 2;
+  const base = kind === 'card' ? (clean ? 10 : 4) : clean ? 5 : 2;
   return base + (clean && combo >= 5 ? 5 : clean && combo >= 3 ? 2 : 0);
 }

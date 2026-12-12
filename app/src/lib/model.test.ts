@@ -24,13 +24,11 @@ beforeAll(async () => {
   chess = await import('./chess');
   const manifest = fx('manifest.json').toString();
   const version = JSON.parse(manifest).version;
-  for (const name of ['openings.json', 'puzzles.json.gz', 'tree-1200.json.gz', 'traps-1200.json.gz']) {
+  for (const name of ['openings.json', 'tree-1200.json.gz']) {
     const b = fx(name);
     await dbm.db.data.put({ name, bytes: b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), sha256: JSON.parse(manifest).files.find((f: { name: string }) => f.name === name).sha256, version });
   }
   await dbm.db.data.put({ name: 'manifest.json', text: manifest, sha256: '', version });
-  // an install from before backup format 2 kept Arcade's memory in localStorage
-  store.set('ply-arcade-v1', JSON.stringify({ miss: { 'z:legacy': 1 }, recent: ['z:legacy'] }));
   m = await import('./model.svelte');
   await m.boot();
 });
@@ -193,7 +191,7 @@ describe('model on real data', () => {
     path.forEach((u, i) => {
       if (i % 2 === 0) {
         const id = moveId('w', e, u), last = i === path.length - 1;
-        if (!m.allCards().has(id)) rows.push({ id, type: 'move', side: 'w', epd: e, move: u, answer: [], line: [], label: '', path: [],
+        if (!m.allCards().has(id)) rows.push({ id, type: 'move', side: 'w', epd: e, move: u, label: '', path: [],
           fsrs: { due: new Date(last ? now - 1000 : now + 60 * DAY), stability: last ? 20 : 400, difficulty: 4, elapsed_days: 0, scheduled_days: 20, learning_steps: 0, reps: 5, lapses: 0, state: 2, last_review: new Date(now - DAY) } as never,
           due: last ? now - 1000 : now + 60 * DAY, suspended: 0, created: now - 90 * DAY, lapses: 0 });
       }
@@ -267,24 +265,11 @@ describe('model on real data', () => {
     expect(m.depthLimit()).toBe(14);
   });
 
-  it("moves Arcade's memory from localStorage into IndexedDB, and a miss is stored there", async () => {
-    expect(m.arcadeMemory().miss['z:legacy']).toBe(1);
-    expect(store.has('ply-arcade-v1')).toBe(false);
-    expect(((await dbm.db.settings.get('arcade'))?.value as { miss: Record<string, number> }).miss['z:legacy']).toBe(1);
-    const a = m.arcade();
-    const it = a.next().find((i) => !i.arcade!.back)!;
-    a.result(it, false);
-    await new Promise((r) => setTimeout(r, 30));
-    const row = (await dbm.db.settings.get('arcade'))?.value as { miss: Record<string, number> };
-    expect(row.miss[it.arcade!.key]).toBeGreaterThanOrEqual(1);
-  });
-
-  it('Arcade serves only Lichess puzzles, and Today schedules none', () => {
-    const a = m.arcade();
-    const items = [...a.next(), ...a.next(), ...a.next(), ...a.next()];
-    expect(items.length).toBeGreaterThan(0);
-    for (const i of items) { expect(i.kind).toBe('puzzle'); expect(i.arcade!.key.startsWith('z:')).toBe(true); expect(i.card).toBeUndefined(); }
-    expect(m.candidates().traps.every((t) => t.type === 'punish' || t.type === 'danger')).toBe(true);
+  it('every card and every item in Today is one of your opening moves', () => {
+    const q = m.todayCounts().queue;
+    expect(q.every((i) => i.kind === 'line' || i.kind === 'new')).toBe(true);
+    for (const it of m.itemsFor(q)) expect(['line', 'new']).toContain(it.kind);
+    for (const c of m.allCards().values()) expect(c.type).toBe('move');
   });
 
   it('imports a PGN repertoire, following it past the end of the tree', async () => {
@@ -332,40 +317,20 @@ describe('model on real data', () => {
     expect(it.replace(/\s+/g, ' ')).toMatch(/1\. e4 e5 2\. Nf3 Nc6 3\. Bc4/);
   });
 
-  it('syncs Lichess games through the same pipeline as chess.com', async () => {
+  it('reads only the Lichess rapid rating, never the games', async () => {
     const { app } = await import('./state.svelte');
     const { syncNow, sync } = await import('./import/sync.svelte');
-    const now = Date.now();
-    const game = (id: string, moves: string, at: number) => ({ id, rated: true, variant: 'standard', speed: 'rapid', createdAt: at, lastMoveAt: at, status: 'resign', winner: 'white',
-      players: { white: { user: { name: 'Me', id: 'me' }, rating: 1500 }, black: { user: { name: 'Them', id: 'them' }, rating: 1500 } }, pgn: `[White "Me"]
-[Black "Them"]
-
-${moves} 1-0` });
     const asked: string[] = [];
-    const fetchStub = async (u: string) => {
-      asked.push(u);
-      if (u.includes('/api/user/')) return new Response(JSON.stringify({ perfs: { rapid: { rating: 1550, games: 40 } } }));
-      // 1.e4 a6 is not in your lines: an uncovered reply
-      return new Response([game('g1', '1. e4 a6 2. d4', now - 864e5), game('g2', '1. e4 e5 2. Nf3', now - 2 * 864e5)].map((x) => JSON.stringify(x)).join('\n'));
-    };
     const real = globalThis.fetch;
-    globalThis.fetch = fetchStub as typeof fetch;
+    globalThis.fetch = (async (u: string) => { asked.push(u); return new Response(JSON.stringify({ perfs: { rapid: { rating: 1550, games: 40 } } })); }) as typeof fetch;
     try {
       app.username = ''; app.lichessUser = 'Me';
       await syncNow();
     } finally { globalThis.fetch = real; }
-    expect(asked[0]).toContain('/api/user/Me');
-    expect(asked[1]).toContain('/api/games/user/Me?');
-    expect(asked[1]).toContain('rated=true');
-    expect(sync.summary!.imported).toBe(2);
-    const g1 = await dbm.db.games.get('https://lichess.org/g1');
-    expect(g1?.colour).toBe('w');
-    expect(g1?.uncovered).toEqual(['e2e4', 'a7a6']);
-    expect(app.lichessSince).toBe(now - 864e5);
-    // the next sync asks only for newer games
-    globalThis.fetch = fetchStub as typeof fetch;
-    try { asked.length = 0; await syncNow(); } finally { globalThis.fetch = real; }
-    expect(asked.find((u) => u.includes('/games/'))).toContain(`since=${now - 864e5 + 1}`);
+    expect(asked).toEqual(['https://lichess.org/api/user/Me']);
+    expect(sync.rating).toEqual({ value: 1550, from: 'Lichess' });
+    expect(sync.error).toBe('');
+    expect(app.rating).toBe(1200); // the band rule's chess.com scale
     app.lichessUser = '';
   });
 
@@ -374,7 +339,7 @@ ${moves} 1-0` });
     const specs = [...m.lines().w!.cards.values(), ...m.lines().b!.cards.values()].filter((s) => !m.allCards().has(s.id)).slice(0, 50);
     const { createEmptyCard } = await import('ts-fsrs');
     const past = Date.now() - 5 * 864e5;
-    await m.addCards(specs.map((s) => ({ id: s.id, type: 'move' as const, side: s.side, epd: s.epd, move: s.move, answer: [], line: [], label: '', fsrs: { ...createEmptyCard(new Date(past)), state: 2, scheduled_days: 3, stability: 3, reps: 2, due: new Date(past), last_review: new Date(past - 3 * 864e5) }, due: past, suspended: 0 as const, created: past, lapses: 0 })));
+    await m.addCards(specs.map((s) => ({ id: s.id, type: 'move' as const, side: s.side, epd: s.epd, move: s.move, label: '', fsrs: { ...createEmptyCard(new Date(past)), state: 2, scheduled_days: 3, stability: 3, reps: 2, due: new Date(past), last_review: new Date(past - 3 * 864e5) }, due: past, suspended: 0 as const, created: past, lapses: 0 })));
     const before = m.todayCounts();
     expect(before.dueAll).toBeGreaterThanOrEqual(50);
     m.startCatchUp(before.dueAll, 4);
@@ -382,7 +347,7 @@ ${moves} 1-0` });
     expect(m.catchUpDay()).toBe(0);
     expect(c.dueAll).toBe(before.dueAll); // the real number stays
     expect(c.due).toBeLessThanOrEqual(Math.ceil(before.dueAll / 4));
-    expect(c.queue.some((i) => i.kind === 'new' || i.kind === 'newtrap')).toBe(false);
+    expect(c.queue.some((i) => i.kind === 'new')).toBe(false);
     m.stopCatchUp();
     expect(m.todayCounts().due).toBeGreaterThan(c.due);
   });
@@ -394,12 +359,13 @@ ${moves} 1-0` });
     expect(n).toBeGreaterThan(0);
     expect(b.tables.reviews.length).toBeGreaterThan(0);
     expect(b.schemaVersion).toBe(dbm.BACKUP_VERSION);
-    expect(b.tables.settings.some((s) => s.key === 'arcade')).toBe(true);
+    expect(b.tables.settings.some((s) => s.key === 'app')).toBe(true);
+    expect('games' in b.tables).toBe(false);
     await dbm.db.cards.clear();
-    await dbm.db.settings.delete('arcade');
+    await dbm.db.settings.delete('app');
     await restoreBackup(parseBackup(JSON.stringify(b)));
     expect(await dbm.db.cards.count()).toBe(n);
-    expect(await dbm.db.settings.get('arcade')).toBeTruthy();
+    expect(await dbm.db.settings.get('app')).toBeTruthy();
     expect(b.tables.book!.length).toBeGreaterThan(0);
     expect(await dbm.db.book.count()).toBe(b.tables.book!.length);
     const again = await makeBackup();

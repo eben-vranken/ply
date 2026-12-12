@@ -1,6 +1,6 @@
 # Ply
 
-A chess opening trainer for the phone: your lines, the traps inside them and your own mistakes, on a spaced-repetition schedule. Installable, offline PWA. Every named opening ships inside the app, built from the Lichess open database.
+A chess opening trainer for the phone: your opening lines, on a spaced-repetition schedule. Installable, offline PWA. Every named opening ships inside the app, built from the Lichess open database.
 
 - `docs/BRIEF.md`: the full spec
 - `docs/PROGRESS.md`: what is built and what is checked
@@ -15,7 +15,7 @@ Svelte 5 + TypeScript + Vite, chessground, chess.js, ts-fsrs, Dexie, Stockfish l
 cd app
 npm install
 npm run dev      # http://localhost:5173/ply/
-npm test         # Vitest: lines, queue, grading, FSRS steps, mistakes, backup
+npm test         # Vitest: lines, queue, grading, FSRS steps, backup
 npm run check    # svelte-check
 npm run build
 npm run smoke    # plays a session in headless Chromium (after build)
@@ -26,7 +26,7 @@ npm run landing-data  # rebuilds the landing page's demo data from public/data
 
 ## Data pipeline (`pipeline/`)
 
-Rust CLI that streams the Lichess game, evaluation and puzzle databases and writes `app/public/data/`. See `pipeline/README.md`.
+Rust CLI that streams the Lichess game, evaluation and puzzle databases and writes `app/public/data/`. See `pipeline/README.md`. The app reads only the opening tree, names and ideas; the trap and puzzle files it also writes feed the landing page's demo (`npm run landing-data`).
 
 ```
 cd pipeline

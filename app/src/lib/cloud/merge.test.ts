@@ -5,8 +5,8 @@ const v = (updatedAt: number, data: Record<string, unknown> | null = {}, deleted
 const card = (updatedAt: number, lr?: string) => v(updatedAt, { fsrs: { last_review: lr } });
 
 describe('merge rules', () => {
-  it('last updatedAt wins for repertoire, book, games, reviews and settings rows', () => {
-    for (const t of ['repertoire', 'book', 'games', 'reviews', 'settings'] as const) {
+  it('last updatedAt wins for repertoire, book, reviews and settings rows', () => {
+    for (const t of ['repertoire', 'book', 'reviews', 'settings'] as const) {
       expect(pick(t, v(10), v(20))).toBe('remote');
       expect(pick(t, v(30), v(20))).toBe('local');
     }
@@ -28,7 +28,7 @@ describe('merge rules', () => {
     expect(pick('cards', card(10), card(20, '2026-11-10T10:00:00Z'))).toBe('remote');
   });
   it('a deletion beats older edits and loses to later ones', () => {
-    for (const t of ['cards', 'repertoire', 'reviews', 'games'] as const) {
+    for (const t of ['cards', 'repertoire', 'reviews'] as const) {
       expect(pick(t, v(10), v(20, null, true))).toBe('remote');
       expect(pick(t, v(30), v(20, null, true))).toBe('local');
       expect(pick(t, v(10, null, true), v(20))).toBe('remote');

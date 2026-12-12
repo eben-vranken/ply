@@ -38,7 +38,7 @@ const playSan = async (san: string) => {
   await click(page, mv.from); await page.waitForTimeout(90); await click(page, mv.to); await page.waitForTimeout(300);
 };
 const text = async (sel: string) => (await page.locator(sel).innerText().catch(() => '')).replace(/\s+/g, ' ');
-const named = (s: string) => s.match(/(?:move is|Play|safe move is) ([^ .]+)/)?.[1];
+const named = (s: string) => s.match(/(?:move is|Play) ([^ .]+)/)?.[1];
 
 await page.goto(url);
 await page.getByText('Set up Ply').waitFor({ timeout: 120_000 });
@@ -56,18 +56,13 @@ await page.goto(url + '#/today'); await page.waitForTimeout(500);
 await page.getByRole('button', { name: /Start|Continue/ }).click();
 await page.waitForSelector('.room');
 let cards = 0, asks = 0;
-const kinds: Record<string, string> = { 'New move': '06-train-new-move', 'They blundered. Punish it': '10-train-punish', 'Careful. Find the safe move': '11-train-danger', 'Find the best line': '13-train-puzzle' };
+const kinds: Record<string, string> = { 'New move': '06-train-new-move' };
 for (let i = 0; i < 900 && cards < 15; i++) {
   if (await page.locator('.complete:not(.summary)').isVisible().catch(() => false)) { await shot('14-session-complete'); break; }
   if (await page.getByRole('button', { name: 'Continue', exact: true }).isVisible().catch(() => false)) {
     cards++;
     const grade = await text('.answer .grade');
-    if (await page.getByText(/See why .* loses/).isVisible().catch(() => false) && !taken.has('12-train-danger-replay')) {
-      await shot('12-train-danger-answer');
-      await page.getByText(/See why .* loses/).click();
-      await page.waitForTimeout(4200);
-      await shot('12-train-danger-replay');
-    } else if (grade.includes('Again')) await shot('09-train-again');
+    if (grade.includes('Again')) await shot('09-train-again');
     else if (grade.includes('Good') || grade.includes('Learning')) await shot('08-train-answer');
     await page.getByRole('button', { name: 'Continue', exact: true }).click();
     await page.waitForTimeout(600);
@@ -104,7 +99,6 @@ await page.waitForTimeout(800);
 await shot('15-today-after');
 
 await page.goto(url + '#/explore?side=w&p=e2e4%20e7e5%20g1f3%20b8c6%20f1c4'); await shot('16-explore'); await shot('16-explore-2', 760);
-await page.goto(url + '#/explore?side=w&p=e2e4%20e7e5%20g1f3%20b8c6%20f1c4%20g8f6%20f3g5'); await shot('17-explore-traps', 900);
 await page.goto(url + '#/repertoire'); await shot('18-repertoire'); await shot('18-repertoire-2', 900);
 await page.goto(url + '#/tree?side=w&p=e2e4%20e7e5%20g1f3%20b8c6%20f1c4'); await shot('18-tree');
 await page.locator('.canvas g.pill[aria-expanded=false]').first().click(); await shot('18-tree-2');

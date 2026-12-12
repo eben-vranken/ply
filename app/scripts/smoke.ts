@@ -60,17 +60,17 @@ const playSan = async (san: string) => {
 let answered = 0, asked = 0;
 for (let i = 0; i < 400 && answered < 12; i++) {
   if (await page.getByText(/Session complete|All learned/).isVisible().catch(() => false)) break;
-  if (await page.getByRole('button', { name: /^(Continue|Next puzzle)$/ }).isVisible().catch(() => false)) {
+  if (await page.getByRole('button', { name: /^Continue$/ }).isVisible().catch(() => false)) {
     answered++;
     if (answered === 1) await shot('answer');
-    await page.getByRole('button', { name: /^(Continue|Next puzzle)$/ }).click();
+    await page.getByRole('button', { name: /^Continue$/ }).click();
     await page.waitForTimeout(500);
     continue;
   }
   const hintOn = await page.getByRole('button', { name: 'Hint' }).isEnabled().catch(() => false);
   if (!hintOn) { await page.waitForTimeout(250); continue; }
   const msg = (await page.locator('.prompt').innerText().catch(() => '')).replace(/\s+/g, ' ');
-  const named = msg.match(/(?:move is|Play|safe move is) ([^ .]+)/);
+  const named = msg.match(/(?:move is|Play) ([^ .]+)/);
   if (named) { await playSan(named[1]); asked++; continue; }
   // a wrong legal move first, to exercise the wrong-answer path
   const fen = await page.locator('.room .slab').getAttribute('data-fen');
@@ -78,12 +78,7 @@ for (let i = 0; i < 400 && answered < 12; i++) {
   await playSan(legal[legal.length - 1]);
   await page.waitForTimeout(300);
   const after = (await page.locator('.prompt').innerText().catch(() => '')).replace(/\s+/g, ' ');
-  let fix = after.match(/(?:move is|Play|safe move is) ([^ .]+)/);
-  // puzzles keep the answer back after a miss: Show me names it
-  if (!fix && await page.getByRole('button', { name: 'Show me' }).isEnabled().catch(() => false)) {
-    await page.getByRole('button', { name: 'Show me' }).click(); await page.waitForTimeout(200);
-    fix = (await page.locator('.prompt').innerText().catch(() => '')).replace(/\s+/g, ' ').match(/move is ([^ .]+)/);
-  }
+  const fix = after.match(/(?:move is|Play) ([^ .]+)/);
   if (fix) await playSan(fix[1]);
   asked++;
   if (asked === 1) await shot('train-wrong');
@@ -104,7 +99,7 @@ await page.waitForTimeout(900);
 step('explore name: ' + (await page.locator('.where .nm').innerText()));
 await shot('explore-italian');
 await page.getByRole('button', { name: 'Drill', exact: true }).click();
-await page.getByRole('button', { name: 'Lines', exact: true }).click();
+await page.getByRole('button', { name: 'Drill your lines from here' }).click();
 await page.waitForTimeout(1500);
 await shot('drill');
 step('drill started: ' + (await page.locator('.runtitle').innerText().catch(() => 'no')));
@@ -169,29 +164,27 @@ if (!(await curCrumb()).endsWith('Nf3')) errors.push('forward after a variation 
 await page.keyboard.press('ArrowLeft'); await page.waitForTimeout(200);
 step('keyboard in Explore: ' + crumbs);
 await page.goto(url + '#/today'); await page.waitForTimeout(600);
-await page.getByRole('button', { name: /Start|Continue/ }).click();
+// today's new moves are done by now: five more start a session
+await page.getByRole('button', { name: /^(Start|Continue|5 new moves)/ }).first().click();
 await page.waitForSelector('.room');
 let typedOk = false, hinted = false;
-for (let i = 0; i < 40 && !typedOk; i++) {
+for (let i = 0; i < 120 && !typedOk; i++) {
   await page.waitForTimeout(300);
   const prompt = (await page.locator('.prompt').innerText().catch(() => '')).replace(/\s+/g, ' ');
-  const want = prompt.match(/(?:move is|Play|safe move is) ([^ .]+)/)?.[1];
+  const want = prompt.match(/(?:move is|Play) ([^ .]+)/)?.[1];
   const hintOn = await page.getByRole('button', { name: 'Hint' }).isEnabled().catch(() => false);
   if (want && hintOn) {
     await page.keyboard.type(want); await page.waitForTimeout(400);
-  } else if (hintOn && !hinted) {
-    // ? shows the hint; then a wrong move typed on purpose makes the trainer name the right one
-    await page.keyboard.type('?'); await page.waitForTimeout(200);
-    hinted = (await page.locator('.prompt').innerText()).includes('This piece moves');
+  } else if (hintOn) {
+    // ? shows the hint (once); then a wrong move typed on purpose makes the trainer name the right one
+    if (!hinted) { await page.keyboard.type('?'); await page.waitForTimeout(200); hinted = (await page.locator('.prompt').innerText()).includes('This piece moves'); }
     const fen = await page.locator('.room .slab').getAttribute('data-fen');
     const legal = new Chess(fen!).moves();
     await page.keyboard.type(legal[legal.length - 1]); await page.waitForTimeout(300);
-  } else if (hintOn && await page.getByRole('button', { name: 'Show me' }).isEnabled().catch(() => false)) {
-    await page.getByRole('button', { name: 'Show me' }).click(); await page.waitForTimeout(200);
   }
-  if (await page.getByRole('button', { name: /Continue|Next puzzle/ }).isVisible().catch(() => false)) {
+  if (await page.getByRole('button', { name: /Continue/ }).isVisible().catch(() => false)) {
     await page.keyboard.press('Enter'); await page.waitForTimeout(500);
-    typedOk = hinted && !(await page.getByRole('button', { name: /Continue|Next puzzle/ }).isVisible().catch(() => false));
+    typedOk = hinted && !(await page.getByRole('button', { name: /Continue/ }).isVisible().catch(() => false));
   }
 }
 if (!typedOk) errors.push('could not answer a card and move on with the keyboard');
@@ -232,33 +225,11 @@ const restored = await page.getByText('Backup imported').waitFor({ timeout: 15_0
 if (!restored) errors.push('backup import from Settings did not finish');
 step('backup: exported ' + bk.suggestedFilename() + (restored ? ' and imported back' : ', import FAILED'));
 
-// game review: a pasted game is reviewed (accuracy, verdicts), the arrows walk it, a move played is a variation
+// openings only: no Games tab, and its old address lands on Today
+if (await page.locator('nav').getByText('Games').count()) errors.push('the Games tab is still there');
 await page.goto(url + '#/games'); await page.waitForTimeout(500);
-await page.getByRole('button', { name: /Paste PGN or FEN/ }).click();
-await page.locator('.dialog textarea').fill('[White "A"]\n[Black "B"]\n[Result "0-1"]\n\n1. e4 e5 2. Nf3 Nc6 3. Bc4 Nd4 4. Nxe5 Qg5 5. Nxf7 Qxg2 6. Rf1 Qxe4+ 7. Be2 Nf3# 0-1');
-await page.getByRole('button', { name: 'Analyse', exact: true }).click();
-await page.waitForSelector('.room .sum', { timeout: 120_000 }).catch(() => errors.push('review: no summary after 120 s'));
-const acc = (await page.locator('.room .sum .accrow').innerText().catch(() => '')).replace(/\s+/g, ' ');
-if (!/Accuracy \d+\.\d \d+\.\d/.test(acc)) errors.push('review: accuracy row reads ' + acc);
-const blunders = (await page.locator('.room .sum tr', { hasText: 'Blunder' }).innerText().catch(() => '')).replace(/\s+/g, ' ');
-for (let i = 0; i < 10; i++) { await page.keyboard.press('ArrowRight'); await page.waitForTimeout(60); }
-const said = (await page.locator('.room .say .h').innerText().catch(() => '')).replace(/\s+/g, ' ');
-if (!/^Qxg2/.test(said) && !said.includes('Qxg2')) errors.push('review: after 10 plies expected a verdict on 5...Qxg2, got ' + said);
-// the badge pops in from scale(0): wait for it rather than catching it mid-animation
-if (!(await page.locator('.room .mark').waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false))) errors.push('review: no verdict mark on the board');
-await page.keyboard.press('ArrowLeft'); await page.keyboard.press('ArrowUp'); await page.waitForTimeout(100);
-if (await page.locator('.room .say').isVisible()) errors.push('review: ↑ should go back to the start');
-await page.keyboard.press('ArrowDown'); await page.waitForTimeout(200);
-if (!(await page.locator('.room .say .h').innerText().catch(() => '')).includes('Checkmate') && !(await page.locator('.room .say .h').innerText().catch(() => '')).includes('Nf3#')) errors.push('review: ↓ should reach the mate');
-// a variation: back to move 2 for White and play d4 instead of Nf3
-await page.keyboard.press('ArrowUp'); await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowRight'); await page.waitForTimeout(100);
-await page.keyboard.type('d4'); await page.waitForTimeout(400);
-const vars = await page.locator('.room .vars').innerText().catch(() => '');
-if (!vars.includes('d4')) errors.push('review: playing d4 should show as a variation, list reads ' + vars);
-await page.keyboard.press('ArrowLeft'); await page.keyboard.press('ArrowRight'); await page.waitForTimeout(150);
-if ((await page.locator('.room .mv.on').innerText().catch(() => '')).trim().replace(/\s+/g, '') !== 'Nf3' && !(await page.locator('.room .mv.on').innerText().catch(() => '')).includes('Nf3')) errors.push('review: forward from the branch should follow the game (Nf3)');
-step(`review: ${acc} · ${blunders} · ${said}`);
-await shot('review');
+if (!(await page.locator('h1:text("Today")').isVisible())) errors.push('#/games should show Today');
+step('no Games tab; #/games shows Today');
 
 // the landing page: in a build without accounts it lives at #/welcome and its buttons open the app
 await page.goto(url + '#/welcome');
@@ -308,9 +279,9 @@ if (process.env.DEVICE !== 'iphone') {
   let dOk = false;
   for (let i = 0; i < 30 && !dOk; i++) {
     await d.waitForTimeout(300);
-    const want = (await d.locator('.prompt').innerText({ timeout: 500 }).catch(() => '')).replace(/\s+/g, ' ').match(/(?:move is|Play|safe move is) ([^ .]+)/)?.[1];
+    const want = (await d.locator('.prompt').innerText({ timeout: 500 }).catch(() => '')).replace(/\s+/g, ' ').match(/(?:move is|Play) ([^ .]+)/)?.[1];
     if (want && (await d.getByRole('button', { name: 'Hint' }).isEnabled().catch(() => false))) await d.keyboard.type(want);
-    dOk = await d.getByRole('button', { name: /Continue|Next puzzle/ }).isVisible().catch(() => false);
+    dOk = await d.getByRole('button', { name: /Continue/ }).isVisible().catch(() => false);
   }
   if (!dOk) errors.push('desktop: could not answer a card by typing');
   if (out) await d.screenshot({ path: `${out}/desktop-answer.png` });

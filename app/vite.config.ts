@@ -16,7 +16,7 @@ export default defineConfig({
       manifest: {
         name: 'Ply',
         short_name: 'Ply',
-        description: 'Chess openings, traps and your own mistakes, on a spaced-repetition schedule.',
+        description: 'Your chess openings, on a spaced-repetition schedule.',
         theme_color: '#ECEEF3',
         background_color: '#ECEEF3',
         // fullscreen hides Android's status and navigation bars; browsers without it fall back to standalone

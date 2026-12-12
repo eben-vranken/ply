@@ -12,26 +12,19 @@
 // replies are in your lines whatever their frequency, and past the end of the
 // band's tree your lines go on as long as you have a move or a book reply.
 import { child, hashId, turnOf, START_EPD, type Side } from '../chess';
-import type { Tree, Trap, Opening } from '../data';
+import type { Tree, Opening } from '../data';
 
 export interface Ctx {
   tree: Tree;
   openings: Opening[];
   /** EPD → opening id for named positions */
   named: Map<string, number>;
-  /** punish traps by position */
-  punishAt: Map<string, Trap>;
 }
 
-export function makeCtx(tree: Tree, openings: Opening[], traps: Trap[]): Ctx {
+export function makeCtx(tree: Tree, openings: Opening[]): Ctx {
   const named = new Map<string, number>();
   for (const o of openings) if (!named.has(o.epd)) named.set(o.epd, o.id);
-  const punishAt = new Map<string, Trap>();
-  for (const t of traps) if (t.kind === 'punish') {
-    const cur = punishAt.get(t.epd);
-    if (!cur || t.loss * t.freq > cur.loss * cur.freq) punishAt.set(t.epd, t);
-  }
-  return { tree, openings, named, punishAt };
+  return { tree, openings, named };
 }
 
 export interface GenOpts {
@@ -95,8 +88,6 @@ export const moveId = (side: Side, epd: string, uci: string) => 'm' + hashId('mo
 export function myMoves(ctx: Ctx, mine: Mine, side: Side, epd: string): string[] {
   const own = mine(side, epd);
   if (own?.length) return own;
-  const trap = ctx.punishAt.get(epd);
-  if (trap && trap.side === side) return [trap.answer[0]];
   const d = ctx.tree[epd]?.d;
   return d ? [d] : [];
 }

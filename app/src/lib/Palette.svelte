@@ -3,7 +3,7 @@
   // or any named opening in the data by name, ECO code or moves.
   import { tick } from 'svelte';
   import { app, go, run, save } from './state.svelte';
-  import { data, summaries, todayCounts, itemsFor, requeue, arcade } from './model.svelte';
+  import { data, summaries, todayCounts, itemsFor, requeue } from './model.svelte';
   import { configured, cloud, requestSync } from './cloud/cloud.svelte';
   import { ui } from './desk.svelte';
   import Icon from './Icon.svelte';
@@ -21,13 +21,7 @@
   function startToday() {
     const queue = todayCounts().queue;
     if (!queue.length) return go('/today');
-    run.items = itemsFor(queue); run.mode = 'today'; run.title = 'Today'; run.arcade = undefined; run.more = () => requeue();
-    go('/train');
-  }
-  function playArcade() {
-    const a = arcade(), first = a.next();
-    if (!first.length) return go('/today');
-    run.items = first; run.mode = 'drill'; run.title = 'Arcade'; run.rare = false; run.more = () => a.next(); run.arcade = a.result;
+    run.items = itemsFor(queue); run.mode = 'today'; run.title = 'Today'; run.more = () => requeue();
     go('/train');
   }
   const fixed = $derived.by((): Row[] => {
@@ -35,13 +29,10 @@
     return [
       { key: 's1', group: 'Go to', label: 'Today', icon: 'today', go: () => go('/today') },
       { key: 's2', group: 'Go to', label: 'Explore', icon: 'explore', go: () => go('/explore') },
-      { key: 's6', group: 'Go to', label: 'Games', sub: 'Review your games', icon: 'games', go: () => go('/games') },
-      { key: 's7', group: 'Go to', label: 'Analysis board', icon: 'explore', go: () => go('/review') },
       { key: 's3', group: 'Go to', label: 'Repertoire', icon: 'repertoire', go: () => go('/repertoire') },
       { key: 's4', group: 'Go to', label: 'Stats', icon: 'stats', go: () => go('/stats') },
       { key: 's5', group: 'Go to', label: 'Settings', icon: 'settings', go: () => go('/settings') },
       { key: 'a1', group: 'Do', label: left ? "Start today's session" : 'Today is done', sub: left ? `${left} card${left === 1 ? '' : 's'} in the queue` : 'Nothing is due', icon: 'play', go: startToday },
-      { key: 'a2', group: 'Do', label: 'Play Arcade', sub: `Rating ${app.arcadeRating}`, icon: 'sword', go: playArcade },
       { key: 'a3', group: 'Do', label: 'Explore from the start as Black', icon: 'explore', go: () => go('/explore?side=b') },
       ...(configured && cloud.user ? [{ key: 'a4', group: 'Do', label: 'Sync now', icon: 'wifi', go: () => void requestSync() }] : []),
       { key: 't1', group: 'Appearance', label: 'Light', icon: 'hint', go: theme('light') },

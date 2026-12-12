@@ -24,7 +24,7 @@ async function state(d: Dev) {
   return out;
 }
 const fsrs = (lr?: string) => ({ due: new Date('2026-12-01T00:00:00Z'), stability: 1, difficulty: 5, elapsed_days: 0, scheduled_days: 1, learning_steps: 0, reps: lr ? 1 : 0, lapses: 0, state: lr ? 2 : 0, ...(lr ? { last_review: new Date(lr) } : {}) });
-const card = (id: string, lr?: string, extra: Partial<CardRow> = {}) => ({ id, type: 'move', side: 'w', epd: 'e' + id, move: 'e2e4', answer: [], line: [], label: 'x', fsrs: fsrs(lr), due: 0, suspended: 0, created: 1, lapses: 0, ...extra }) as unknown as CardRow;
+const card = (id: string, lr?: string, extra: Partial<CardRow> = {}) => ({ id, type: 'move', side: 'w', epd: 'e' + id, move: 'e2e4', label: 'x', fsrs: fsrs(lr), due: 0, suspended: 0, created: 1, lapses: 0, ...extra }) as unknown as CardRow;
 const review = (cardId: string, at: number): ReviewRow => ({ cardId, at, rating: 3, ms: 1000, mode: 'today', stage: 'young', prev: fsrs() as never });
 const tick = () => new Promise((r) => setTimeout(r, 3));
 
@@ -197,15 +197,16 @@ describe('sync engine', () => {
   it('a stale push never overwrites newer server data', async () => {
     const server = new MemoryRemote();
     const a = device(), b = device();
-    await a.db.games.put({ url: 'g1', pgn: 'old', colour: 'w', opponent: 'x', result: 'win', date: 1, timeClass: 'rapid', evals: [], analyzed: 0 });
+    await a.db.repertoire.put({ side: 'w', epd: 'e1', moves: ['e2e4'], note: 'old' });
     await sync(a, server); await sync(b, server);
-    await b.db.games.update('g1', { analyzed: 1, pgn: 'new' });
+    await new Promise((r) => setTimeout(r, 5));
+    await b.db.repertoire.update(['w', 'e1'], { note: 'new' });
     await sync(b, server);
     // A pushes its older copy again (as after a reinstall with the same cursor)
-    const old = (await a.db.games.get('g1'))!;
-    await server.push('games', [toServer('games', old as never)]);
+    const old = (await a.db.repertoire.get(['w', 'e1']))!;
+    await server.push('repertoire', [toServer('repertoire', old as never)]);
     await sync(a, server);
-    expect((await a.db.games.get('g1'))!.pgn).toBe('new');
+    expect((await a.db.repertoire.get(['w', 'e1']))!.note).toBe('new');
   });
 
   it('before onboarding a device only pulls; its choices go up with the first push', async () => {

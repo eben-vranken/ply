@@ -7,29 +7,17 @@ import { pathTo, otherOrders, moveId } from './lines';
 
 export interface Limits {
   newMoves: number;
-  newTraps: number;
   maxReviews: number;
 }
 
 export interface DoneToday {
   newMoves: number;
-  newTraps: number;
   reviews: number;
-}
-
-/** A trap not yet introduced. */
-export interface TrapSpec {
-  id: string;
-  type: 'punish' | 'danger';
-  /** frequency × loss */
-  score: number;
 }
 
 export type QItem =
   | { kind: 'line'; side: Side; path: string[]; /** due cards on this line, ply-ordered */ due: string[]; /** a branch twin: your other move there, asked right after its twin */ target?: string }
-  | { kind: 'new'; spec: MoveSpec; path: string[] }
-  | { kind: 'card'; card: CardRow }
-  | { kind: 'newtrap'; spec: TrapSpec };
+  | { kind: 'new'; spec: MoveSpec; path: string[] };
 
 export interface QueueInput {
   now: number;
@@ -40,7 +28,6 @@ export interface QueueInput {
   focus?: MoveSpec[];
   /** openings are set as learning: every new move comes from them (else they get half, the rest by probability) */
   focusOnly?: boolean;
-  newTraps: TrapSpec[];
   limits: Limits;
   done: DoneToday;
   /** extra new moves granted today beyond the limit */
@@ -52,7 +39,6 @@ export interface QueueInput {
 /** Below this retrievability a card that is not due yet counts as nearly due. */
 export const NEAR_R = 0.95;
 
-const isTrap = (c: CardRow) => c.type === 'punish' || c.type === 'danger';
 const isNew = (c: CardRow) => c.fsrs.state === 0;
 
 /**
@@ -131,9 +117,8 @@ function epdsAlong(path: string[]): string[] {
 }
 
 export function buildQueue(q: QueueInput): QItem[] {
-  // puzzles and mistakes are not scheduled (puzzles live in the Arcade); cards left from before are skipped
-  const active = q.cards.filter((c) => !c.suspended && (c.type === 'move' || isTrap(c)));
-  // due reviews, all types, capped by the daily review limit (lowest retrievability first)
+  const active = q.cards.filter((c) => !c.suspended && c.type === 'move');
+  // due reviews, capped by the daily review limit (lowest retrievability first)
   let due = active.filter((c) => !isNew(c) && c.due <= q.now);
   const room = Math.max(0, q.limits.maxReviews - q.done.reviews);
   if (due.length > room) due = [...due].sort((a, b) => q.retrievability(a) - q.retrievability(b)).slice(0, room);
@@ -143,10 +128,8 @@ export function buildQueue(q: QueueInput): QItem[] {
   // cards not due yet but slipping (R < 0.95): a line through them credits them on the way
   const near = active.filter((c) => c.type === 'move' && !isNew(c) && c.due > q.now && q.retrievability(c) < NEAR_R);
   const known = new Set(active.filter((c) => c.type === 'move' && !isNew(c)).map((c) => c.id));
-  items.push(...withTwins(groupLines(due.filter((c) => c.type === 'move'), q.lines, near), q.lines, known));
-  // 2. due Punish and Danger cards
-  for (const c of due.filter(isTrap).sort((a, b) => a.due - b.due)) items.push({ kind: 'card', card: c });
-  // 3. new Move cards: only from the openings you are learning, in their teaching order; with none set,
+  items.push(...withTwins(groupLines(due, q.lines, near), q.lines, known));
+  // 2. new Move cards: only from the openings you are learning, in their teaching order; with none set,
   //    half from them and the rest by line probability, shown highest probability first
   const nm = Math.max(0, q.limits.newMoves - q.done.newMoves) + (q.extraNew ?? 0);
   const byProb = (a: MoveSpec, b: MoveSpec) => b.prob - a.prob || a.ply - b.ply;
@@ -161,9 +144,6 @@ export function buildQueue(q: QueueInput): QItem[] {
       items.push({ kind: 'new', spec: s, path: L ? pathTo(L, s.epd) : [] });
     }
   }
-  // 4. new traps: Punish and Danger by frequency × loss
-  const nt = Math.max(0, q.limits.newTraps - q.done.newTraps);
-  for (const t of [...q.newTraps].sort((a, b) => b.score - a.score).slice(0, nt)) items.push({ kind: 'newtrap', spec: t });
   return items;
 }
 

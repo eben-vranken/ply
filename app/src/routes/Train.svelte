@@ -3,7 +3,7 @@
   import { Chess, type Move } from 'chess.js';
   import type { DrawShape } from '@lichess-org/chessground/draw';
   import { app, go, run } from '../lib/state.svelte';
-  import { fenOf, epdOf, epdAfter, dests as destsOf, san as sanOf, turnOf, child, type Side } from '../lib/chess';
+  import { fenOf, epdOf, dests as destsOf, san as sanOf, turnOf, child, type Side } from '../lib/chess';
   import { allCards, applyOutcome, data, drillContinue, markAgain, isCard, nameOf, learnItemsFor, movesAt, learnBrake, nextInLine, type Applied } from '../lib/model.svelte';
   import { teach, passed, type Teach } from '../lib/teach';
   import { whenText } from '../lib/srs/fsrs';
@@ -19,7 +19,6 @@
   import EvalBar from '../lib/EvalBar.svelte';
   import NavBar from '../lib/NavBar.svelte';
   import { Engine } from '../lib/engine/stockfish';
-  import { puzzleGame } from '../lib/puzzleGame';
   import Icon from '../lib/Icon.svelte';
   import Promo from '../lib/Promo.svelte';
   import MoveInput from '../lib/MoveInput.svelte';
@@ -43,7 +42,7 @@
   let hist = $state<string[]>([]);
   let histStart = $state(0);
   let step = $state(0);
-  let phase = $state<'play' | 'answered' | 'replay' | 'complete' | 'summary' | 'brake'>('play');
+  let phase = $state<'play' | 'answered' | 'complete' | 'summary' | 'brake'>('play');
   /** Learn rounds: Birch's word before another round, once a sitting (lib/model.svelte.ts, learnBrake) */
   let brakeText = $state(''), braked = false;
   let fixing = $state(false);
@@ -66,16 +65,10 @@
   // at a position where you have two moves, Birch says which one this line wants
   const cue = $derived(phase === 'play' && dests ? item?.asks[step]?.cue : undefined);
   const drill = $derived(run.mode === 'drill');
-  /** Arcade: endless positions with their own rating; nothing reaches the cards */
-  const arcade = $derived(run.mode === 'drill' && !!run.arcade);
-  let arc = $state<ReturnType<NonNullable<typeof run.arcade>> | null>(null);
-  /** puzzles, traps, mistakes and the arcade: as on Lichess, a wrong move is not answered for you; try again, or ask for a hint or the move */
-  const PUZZLE_KINDS = new Set(['puzzle', 'punish', 'danger', 'mistake']);
-  const retry = $derived(!!item && (arcade || PUZZLE_KINDS.has(item.kind)));
 
   // the evaluation bar: on an opening line it stays blank until you have answered (a swing after the
-  // opponent's move would say which line this is); on a puzzle it only appears once you have played it
-  const evalOn = $derived(!!item && phase !== 'complete' && phase !== 'summary' && phase !== 'brake' && (!PUZZLE_KINDS.has(item.kind) || phase !== 'play'));
+  // opponent's move would say which line this is)
+  const evalOn = $derived(!!item && phase !== 'complete' && phase !== 'summary' && phase !== 'brake');
   let evalCp = $state<number | null>(null);
   let engine: Engine | null = null;
   const evalCache = new Map<string, number>();
@@ -96,22 +89,19 @@
       if (seq === evalSeq) evalCp = w;
     } catch { /* no engine here: the bar stays as it was */ }
   }
-  // the game before a puzzle (fetched from Lichess), so the line reads from move 1
-  let pre = $state<string[]>([]);
   // browsing the line with ← and → (while it is your move too, as on Lichess): the position after `view` moves, null = the live one
   let view = $state<number | null>(null);
   const line = $derived.by(() => {
     if (!item) return [];
-    const c = pre.length ? new Chess() : new Chess(fenOf(item.start));
+    const c = new Chess(fenOf(item.start));
     const out: { fen: string; last: [string, string] | null; san: string }[] = [{ fen: c.fen(), last: null, san: '' }];
     try {
-      for (const u of pre) { const m = c.move(toMove(u)); out.push({ fen: c.fen(), last: [m.from, m.to], san: m.san }); }
       for (const s of hist) { const m = c.move(s); out.push({ fen: c.fen(), last: [m.from, m.to], san: m.san }); }
     } catch { /* a line that does not replay: browse what there is */ }
     return out;
   });
   /** the ply number of the line's first move, for "12… Qh5" */
-  const lineStart = $derived(pre.length ? 0 : histStart);
+  const lineStart = $derived(histStart);
   const cur = $derived(view ?? line.length - 1);
   /** you can look back while it is your move, and through the whole line once it is answered */
   const canBrowse = $derived(phase === 'answered' || (phase === 'play' && !!dests && !promo));
@@ -127,15 +117,8 @@
     void tick().then(() => strip?.querySelector('.last')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
   }
   $effect(() => { if (evalOn) void evaluate(shown ? shown.fen : fen); });
-  const rating0 = app.arcadeRating;
-  const tally = { solved: 0, missed: 0, streak: 0 };
-  // the streak is what the arcade plays for: a flame that heats up, and a cheer at 3, 5 and every 5 after
-  const streak = $derived(arc?.streak ?? 0);
-  const tier = $derived(streak >= 10 ? 3 : streak >= 3 ? 2 : streak >= 1 ? 1 : 0);
-  const goal = $derived(streak < 3 ? 3 : streak < 5 ? 5 : (Math.floor(streak / 5) + 1) * 5);
-  const from = $derived(streak < 3 ? 0 : streak < 5 ? 3 : Math.floor(streak / 5) * 5);
   let cheer = $state<{ text: string; n: number } | null>(null);
-  let cheers = 0, lost = 0;
+  let cheers = 0;
   // the game layer: a combo of clean answers, XP for every position, and what the sitting unlocked
   let combo = $state(0);
   let gained = $state(0);
@@ -200,8 +183,7 @@
     histStart = (chess.moveNumber() - 1) * 2 + (chess.turn() === 'b' ? 1 : 0);
     for (const u of it.setup) chess.move(toMove(u));
     step = 0; wrong = false; hinted = false; playable = false; results = {}; fixing = false; showOthers = false;
-    view = null; pre = [];
-    if (it.puzzle) void puzzleGame(it.puzzle, fenOf(it.start)).then((u) => { if (u && idx === i && items[i] === it) pre = u; });
+    view = null;
     phase = 'play'; msg = null; badge = null; shapes = []; lastMove = null; dests = null; applied = null; cheer = null; auto = false; lastXp = 0; why = ''; coach = ''; lesson = null; demoing = false;
     sync();
     timer = setTimeout(advance, 450);
@@ -222,7 +204,7 @@
         step++; badge = null; sync(mv);
         if (call) msg = { tone: 'info', text: call.text };
         advance();
-      }, fast ? 140 : call ? Math.max(app.delay, 700) : Math.max(app.delay, step === 0 && it.kind === 'puzzle' ? 700 : 120));
+      }, fast ? 140 : call ? Math.max(app.delay, 700) : Math.max(app.delay, 120));
       return;
     }
     dests = destsOf(chess);
@@ -237,7 +219,7 @@
       msg = { tone: 'info', text: lesson.plain ? `New move. Play ${e.san}` : `New move: ${e.san}. The idea first, then play it` };
       why = lesson.text;
       tip('intro');
-    } else { why = ''; lesson = null; if (it.kind === 'line' || it.kind === 'new') tip('quiz'); }
+    } else { why = ''; lesson = null; if (it.kind !== 'drill') tip('quiz'); }
   }
 
   function onmove(from: string, to: string) {
@@ -305,31 +287,22 @@
       msg = { tone: 'warn', text: a.cue ? `That is your other move here. This time: ${a.cue}.` : 'That is your other move here. This line wants the other one.' };
       return; // not a mistake: the attempt never happened
     }
-    if ((it.kind === 'line' || it.kind === 'new' || it.kind === 'drill') && !fixing && !a.intro && isPlayable(epd, u)) {
+    if (!fixing && !a.intro && isPlayable(epd, u)) {
       playable = true;
       badge = { square: mv.to, glyph: '!?', tone: 'warn' };
       msg = { tone: 'warn', text: `Playable, but your move is ${sanOf(epd, expected)}` };
       return;
     }
-    const isBait = it.bait?.uci === u;
     if (!wrong) tried = u;
     missOnce(epd, expected);
-    if (retry) {
-      // no answer given away: try again, or use Hint or Show me
-      shake++; buzz(50); sfx.bad();
-      badge = { square: mv.to, glyph: isBait ? '??' : '?', tone: 'bad' };
-      shapes = []; why = '';
-      msg = { tone: 'bad', text: isBait ? "That's the trap. Find a better move" : 'Not the move. Try again' };
-      return;
-    }
     fixing = true; shake++;
     buzz(50); sfx.bad();
-    badge = { square: mv.to, glyph: isBait ? '??' : '?', tone: 'bad' };
+    badge = { square: mv.to, glyph: '?', tone: 'bad' };
     const e = peek(expected);
     shapes = [{ orig: e.from as never, dest: e.to as never, brush: 'good' }];
     why = reason(epd, expected);
     tip('wrong');
-    msg = { tone: 'bad', text: isBait ? `That's the trap. The safe move is ${e.san}` : `Not that. The move is ${e.san}` };
+    msg = { tone: 'bad', text: `Not that. The move is ${e.san}` };
   }
 
   /** the first miss at this move: it is graded as one, and Drill and Learn list it */
@@ -338,23 +311,10 @@
     wrong = true;
     const it = items[idx];
     if (drill || run.mode === 'learn') {
-      missed = [...missed, { side: it.side, epd, uci: expected, label: arcade ? it.label.replace(/ \([A-E]\d\d\)$/, '') : nameOf(epd)[1], order: it.order }];
+      missed = [...missed, { side: it.side, epd, uci: expected, label: nameOf(epd)[1], order: it.order }];
       if (run.mode === 'learn' && !roundMissed.includes(it)) roundMissed.push(it);
     }
   }
-  /** Show me: the arrow for the move, counted as a miss; you play it to go on */
-  function showMe() {
-    if (!dests) return;
-    const expected = items[idx].moves[step], epd = epdOf(chess);
-    missOnce(epd, expected);
-    fixing = true;
-    const e = peek(expected);
-    shapes = [{ orig: e.from as never, dest: e.to as never, brush: 'good' }];
-    badge = null;
-    msg = { tone: 'info', text: `The move is ${e.san}. Play it to go on` };
-    why = reason(epd, expected);
-  }
-
   /** your later moves in a drill continuation accept any of your repertoire moves */
   function fillDrillAsks(side: Side, start: string, setup: string[], moves: string[], asks: Item['asks'], after: number): Item['asks'] {
     const c = new Chess(fenOf(start));
@@ -386,35 +346,15 @@
     const rs0 = Object.values(results);
     const clean = rs0.length > 0 && rs0.every((r) => !r.wrong && !r.hinted);
     const intro = rs0.length > 0 && Object.keys(results).every((k) => it.asks[+k]?.intro);
-    if (!arcade) {
-      if (!intro) combo = clean ? combo + 1 : 0;
-      if (clean && !intro && (combo === 3 || (combo >= 5 && combo % 5 === 0))) {
-        cheer = { text: `${combo} in a row`, n: ++cheers };
-        sfx.combo(combo); buzz([18, 50, 18]);
-      }
-      // a clean answer with nothing to read moves on by itself
-      const told = !drill && tip('grade');
-      if (app.autoNext && clean && !told && !it.note && !it.bait && !it.played && !PUZZLE_KINDS.has(it.kind)) autoNext(cheer ? 2900 : 2300);
+    if (!intro) combo = clean ? combo + 1 : 0;
+    if (clean && !intro && (combo === 3 || (combo >= 5 && combo % 5 === 0))) {
+      cheer = { text: `${combo} in a row`, n: ++cheers };
+      sfx.combo(combo); buzz([18, 50, 18]);
     }
-    if (arcade) {
-      const rs = Object.values(results);
-      const before = arc?.streak ?? 0, was = app.arcadeRating;
-      arc = run.arcade!(it, rs.length > 0 && rs.every((r) => !r.wrong && !r.hinted));
-      if (arc.clean) tally.solved++; else tally.missed++;
-      tally.streak = Math.max(tally.streak, arc.streak);
-      lost = arc.clean ? 0 : before;
-      if (arc.clean) {
-        const n = arc.streak, mile = n === 3 || (n >= 5 && n % 5 === 0);
-        const step = Math.floor(arc.rating / 50) > Math.floor(was / 50);
-        if (mile || step) {
-          cheer = { text: mile ? `${n} in a row` : `Rating ${Math.floor(arc.rating / 50) * 50}`, n: ++cheers };
-          if (mile && n >= 10) sfx.done();
-          buzz([18, 50, 18, 50, 60]);
-        } else buzz(n >= 3 ? [12, 40, 12] : 12);
-        // as on Lichess, the next puzzle waits for you: look at the line, then Next puzzle
-      }
-    }
-    lastXp = xpFor(arcade ? 'arcade' : drill ? 'drill' : intro ? 'intro' : 'card', arcade ? !!arc?.clean : clean, arcade ? arc?.streak ?? 0 : combo);
+    // a clean answer with nothing to read moves on by itself
+    const told = !drill && tip('grade');
+    if (app.autoNext && clean && !told && !it.note) autoNext(cheer ? 2900 : 2300);
+    lastXp = xpFor(drill ? 'drill' : intro ? 'intro' : 'card', clean, combo);
     gained += lastXp;
     const g = addXp(lastXp);
     if (g.level) levelUp = g.level;
@@ -455,29 +395,6 @@
     msg = { tone: 'info', text: 'Grade undone. Take it again' };
   }
 
-  function replay(seq: string[], firstBad: boolean) {
-    const it = items[idx];
-    clearTimeout(timer);
-    phase = 'replay';
-    chess = new Chess(fenOf(it.start));
-    for (const u of it.setup) chess.move(toMove(u));
-    // back to the position of the card's first asked move
-    const firstAsk = Object.keys(it.asks).map(Number).sort((a, b) => a - b)[0] ?? 0;
-    for (const u of it.moves.slice(0, firstAsk)) chess.move(toMove(u));
-    badge = null; shapes = []; lastMove = null; sync();
-    let i = 0;
-    const stepOn = () => {
-      if (i >= seq.length) { phase = 'answered'; return; }
-      let mv: Move;
-      try { mv = chess.move(toMove(seq[i])); } catch { phase = 'answered'; return; }
-      mv.captured ? sfx.capture() : sfx.move();
-      badge = i === 0 && firstBad ? { square: mv.to, glyph: '??', tone: 'bad' } : mv.san.includes('#') ? { square: mv.to, glyph: '#', tone: 'bad' } : badge;
-      sync(mv); i++;
-      timer = setTimeout(stepOn, 750);
-    };
-    timer = setTimeout(stepOn, 500);
-  }
-
   let grew = $state(false);
   function complete() {
     clearTimeout(timer);
@@ -487,7 +404,7 @@
   }
   function stop() {
     clearTimeout(timer);
-    if ((drill || run.mode === 'learn') && (total.asked > 0 || tally.solved + tally.missed > 0) && phase !== 'summary') { phase = 'summary'; return; }
+    if ((drill || run.mode === 'learn') && total.asked > 0 && phase !== 'summary') { phase = 'summary'; return; }
     leave();
   }
   /** back to the screen the session was started from */
@@ -509,16 +426,11 @@
     if (!items.length) { go('/today'); return; }
     void loadStats(allCards().values(), app.rollover).then((s) => { streak0 = s.streak; held0 = s.freezes; });
     load(0);
-    return () => { clearTimeout(timer); run.arcade = undefined; engine?.quit(); };
+    return () => { clearTimeout(timer); engine?.quit(); };
   });
 
   const mins = $derived(Math.max(1, Math.round((Date.now() - total.started) / 60000)));
   const gradeInfo = $derived.by(() => {
-    if (arcade && arc) {
-      const sub = arc.clean ? `Rating ${arc.rating}${arc.returns ? ' · once more later' : ''}` : `${lost >= 3 ? `Streak of ${lost} ended · ` : ''}Rating ${arc.rating} · comes back soon`;
-      if (arc.back) return [arc.clean ? 'good' : 'bad', arc.clean ? 'Got it' : 'Again', sub] as const;
-      return [arc.clean ? 'good' : 'bad', `${arc.delta > 0 ? '+' : '−'}${Math.abs(arc.delta)}`, sub] as const;
-    }
     if (drill) return [Object.values(results).some((r) => r.wrong) ? 'bad' : 'good', 'Drill', 'No schedule changes in Drill'] as const;
     if (!applied) return ['info', 'Done', ''] as const;
     const when = applied.due ? `Next review ${whenText(applied.due)}` : 'Not a card yet';
@@ -527,10 +439,10 @@
     if (applied.rating === 2) return ['warn', 'Hard', when] as const;
     return ['good', 'Good', when] as const;
   });
-  const title = $derived(arcade ? (arc?.clean ? PRAISE[idx % PRAISE.length] : 'Not this time') : gradeInfo[0] === 'good' ? PRAISE[idx % PRAISE.length] : gradeInfo[0] === 'warn' ? 'Got there' : gradeInfo[0] === 'bad' ? 'One to repeat' : run.mode === 'learn' || item?.kind === 'new' ? 'New move' : 'Done');
+  const title = $derived(gradeInfo[0] === 'good' ? PRAISE[idx % PRAISE.length] : gradeInfo[0] === 'warn' ? 'Got there' : gradeInfo[0] === 'bad' ? 'One to repeat' : run.mode === 'learn' || item?.kind === 'new' ? 'New move' : 'Done');
   const lvl = $derived(levelOf(app.xp));
   // the last line of the sitting can be played on against the engine
-  const lastLine = $derived([...items].reverse().find((i) => (i.kind === 'line' || i.kind === 'new' || i.kind === 'drill') && i.start.startsWith('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w')));
+  const lastLine = $derived([...items].reverse().find((i) => i.start.startsWith('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w')));
   function playOut() {
     if (!lastLine) return;
     clearTimeout(timer);
@@ -542,12 +454,11 @@
   const asked = $derived(item ? Object.keys(item.asks).map(Number).sort((a, b) => a - b) : []);
   // the line's colour in its opening's skill tree: its name wears it, and so do its moves from where it
   // branches off, ending in a solid chip once the line is done. The trunk before the first split has none.
-  const tint = $derived(item?.tint && !pre.length ? item.tint : undefined);
+  const tint = $derived(item?.tint);
   const branchAt = $derived(tint ? item.setup.length + tint.from : Infinity);
   const lineDone = $derived(!!tint && phase !== 'play');
   // on a phone the move strip scrolls sideways: bring the line's end chip into view when the line is done
   $effect(() => { if (lineDone) void tick().then(() => setTimeout(() => strip?.querySelector('.end')?.scrollIntoView({ block: 'nearest', inline: 'end', behavior: desk.still ? 'auto' : 'smooth' }), 60)); });
-  const playedSan = $derived(item?.played ? sanOf(epdAfter(item.setup, item.start.split(' ').slice(0, 4).join(' ')), item.played.uci) : '');
 </script>
 
 {#snippet moves()}
@@ -605,24 +516,18 @@
     </div>
   {:else if phase === 'summary'}
     <div class="complete summary">
-      <h1 class="t-name">{arcade ? `Rating ${app.arcadeRating}` : drill ? 'Drill over' : 'Round over'}</h1>
-      <p class="lead">+{gained} XP. {arcade ? `${app.arcadeRating >= rating0 ? 'Up' : 'Down'} ${Math.abs(app.arcadeRating - rating0)} this sitting. Best streak ever: ${app.arcadeBest}. Your cards were not touched; what you missed comes back next time.` : drill ? 'Drill only: no schedule was changed.' : 'Missed moves came back at the end of each round.'}</p>
+      <h1 class="t-name">{drill ? 'Drill over' : 'Round over'}</h1>
+      <p class="lead">+{gained} XP. {drill ? 'Drill only: no schedule was changed.' : 'Missed moves came back at the end of each round.'}</p>
       <dl>
-        {#if arcade}
-          <div><dd class="t-num">{tally.solved}</dd><dt>solved</dt></div>
-          <div><dd class="t-num">{tally.missed}</dd><dt>missed</dt></div>
-          <div><dd class="t-num">{tally.streak}</dd><dt>best streak</dt></div>
-        {:else}
-          <div><dd class="t-num">{total.asked}</dd><dt>moves played</dt></div>
-          <div><dd class="t-num">{total.asked ? Math.round((total.clean / total.asked) * 100) : 100}%</dd><dt>accuracy</dt></div>
-          <div><dd class="t-num">{missed.length}</dd><dt>missed</dt></div>
-        {/if}
+        <div><dd class="t-num">{total.asked}</dd><dt>moves played</dt></div>
+        <div><dd class="t-num">{total.asked ? Math.round((total.clean / total.asked) * 100) : 100}%</dd><dt>accuracy</dt></div>
+        <div><dd class="t-num">{missed.length}</dd><dt>missed</dt></div>
       </dl>
       {#if missed.length}
         <ul class="missed">
-          {#each missed.slice(arcade ? -4 : 0).slice(0, 8) as m}<li><span class="q">?</span><span class="grow"><b class="t-name">{m.label}</b><small>{m.order}</small></span><b>{sanOf(m.epd, m.uci)}</b></li>{/each}
+          {#each missed.slice(0, 8) as m}<li><span class="q">?</span><span class="grow"><b class="t-name">{m.label}</b><small>{m.order}</small></span><b>{sanOf(m.epd, m.uci)}</b></li>{/each}
         </ul>
-        {#if drill && !arcade}
+        {#if drill}
           <div class="row" style="gap:10px;margin-bottom:12px">
             <button class="btn night grow" onclick={again} disabled={marked >= 0}>{marked >= 0 ? `${marked} marked Again` : 'Mark missed as Again'}</button>
             {#if unknown.length}<button class="btn night grow" onclick={learnThese}>Learn these</button>{/if}
@@ -635,15 +540,7 @@
   {:else if item}
     <header>
       <button class="x" onclick={stop} aria-label={drill || run.mode === 'learn' ? 'Stop' : 'Leave session'}><Icon name="close" /></button>
-      {#if arcade}
-        <div class="arcbar grow">
-          <span class="rate" aria-label="Arcade rating {app.arcadeRating}"><b class="t-num">{app.arcadeRating}</b></span>
-          <span class="flame t{tier}" aria-label="Streak {streak}">{#key streak}<span class="fl"><Icon name="flame" size={22} fill /></span>{/key}<b class="t-num">{streak}</b></span>
-          <span class="to" role="progressbar" aria-label="Towards {goal} in a row" aria-valuemin={from} aria-valuemax={goal} aria-valuenow={streak}><i class="t{tier}" style="width:{((streak - from) / (goal - from)) * 100}%"></i></span>
-          <span class="goal t-num">{goal}</span>
-        </div>
-        <button class="stopbtn" onclick={stop}>Stop</button>
-      {:else if drill || run.mode === 'learn'}
+      {#if drill || run.mode === 'learn'}
         <p class="runtitle grow">{drill ? 'Drill' : 'Learn'} · {run.title}</p>
         <button class="stopbtn" onclick={stop}>Stop</button>
       {:else}
@@ -723,8 +620,7 @@
       <div class="navrow"><NavBar dark canBack={cur > 0 && canBrowse} canFwd={cur < line.length - 1 && canBrowse} away={browsing} onnav={nav} /></div>
       <footer>
         <button class="btn night" onclick={hint} disabled={!dests || browsing}><Icon name="hint" size={20} /> Hint</button>
-        {#if retry}<button class="btn night" onclick={showMe} disabled={!dests || fixing || browsing}><Icon name="explore" size={20} /> Show me</button>{/if}
-        <p class="src">{item.source ?? ''}<span class="keyhelp">Type a move · ? hint · Esc stop</span></p>
+        <p class="src"><span class="keyhelp">Type a move · ? hint · Esc stop</span></p>
       </footer>
       <p class="keys" aria-hidden="true"><kbd>Nf3</kbd> type a move <kbd>?</kbd> hint <kbd>←</kbd><kbd>→</kbd> look back <kbd>Esc</kbd> {drill || run.mode === 'learn' ? 'stop' : 'leave'}</p>
     {:else}
@@ -733,32 +629,20 @@
           {#key idx}<span class="gm"><Mascot mood={gradeInfo[0] === 'good' ? 'cheer' : gradeInfo[0] === 'bad' ? 'sad' : gradeInfo[0] === 'warn' ? 'think' : 'idle'} size={54} /></span>{/key}
           <div class="grow">
             <p class="gt">{title}</p>
-            <p class="when"><span class="grade {gradeInfo[0]}" class:pop={arcade}>{gradeInfo[1]}</span>{gradeInfo[2]}</p>
+            <p class="when"><span class="grade {gradeInfo[0]}">{gradeInfo[1]}</span>{gradeInfo[2]}</p>
           </div>
           {#if lastXp}<span class="xp t-num">+{lastXp} XP</span>{/if}
         </div>
-        {#if item.source}<p class="srcline">{item.source}</p>{/if}
         {#if item.note}<p class="note">{item.note}</p>{/if}
-        {#if item.bait}
-          <button class="link trap" onclick={() => replay([item.bait!.uci, ...item.bait!.refute], true)} disabled={phase === 'replay'}>
-            <Icon name="warn" size={18} /> {phase === 'replay' ? 'Playing the trap…' : `See why ${item.bait.san} loses`}
-          </button>
-        {/if}
-        {#if item.played}
-          <p class="srcline">In the game you played <b>{playedSan}</b>.</p>
-          <button class="link trap" onclick={() => replay([item.played!.uci, ...item.played!.refute], true)} disabled={phase === 'replay'}>
-            <Icon name="warn" size={18} /> {phase === 'replay' ? 'Replaying…' : 'See how it was punished'}
-          </button>
-        {/if}
       </div>
       {@render moves()}
       <div class="navrow"><NavBar dark canBack={cur > 0} canFwd={cur < line.length - 1} away={browsing} onnav={nav} /></div>
       <footer>
-        {#if !drill}<button class="btn night sq" onclick={undo} disabled={undone || !applied || phase === 'replay'} aria-label="Undo grade"><Icon name="undo" size={22} /></button>{/if}
+        {#if !drill}<button class="btn night sq" onclick={undo} disabled={undone || !applied} aria-label="Undo grade"><Icon name="undo" size={22} /></button>{/if}
         {#if auto}<button class="btn night stay" onclick={hold}>Stay</button>{/if}
-        <button class="btn grow go {gradeInfo[0]}" class:auto style="--auto:{autoMs}ms" onclick={next}><span>{arcade || item.kind === 'puzzle' ? 'Next puzzle' : 'Continue'}</span> <Icon name="next" size={20} /><kbd class="keyhelp">Enter</kbd></button>
+        <button class="btn grow go {gradeInfo[0]}" class:auto style="--auto:{autoMs}ms" onclick={next}><span>Continue</span> <Icon name="next" size={20} /><kbd class="keyhelp">Enter</kbd></button>
       </footer>
-      <p class="keys" aria-hidden="true"><kbd>Enter</kbd> {arcade || item.kind === 'puzzle' ? 'next puzzle' : 'continue'} <kbd>←</kbd><kbd>→</kbd> the line {#if !drill}<kbd>⌫</kbd> undo the grade {/if}<kbd>Esc</kbd> {drill || run.mode === 'learn' ? 'stop' : 'leave'}</p>
+      <p class="keys" aria-hidden="true"><kbd>Enter</kbd> continue <kbd>←</kbd><kbd>→</kbd> the line {#if !drill}<kbd>⌫</kbd> undo the grade {/if}<kbd>Esc</kbd> {drill || run.mode === 'learn' ? 'stop' : 'leave'}</p>
     {/if}
     </div>
   {/if}
@@ -784,18 +668,6 @@
   .combo { display: inline-flex; align-items: center; gap: 1px; color: #f87e1a; font-size: 17px; animation: pop 340ms var(--spring) both; }
   .mode { font-size: 13px; font-weight: 650; color: var(--night-ink-2); min-width: 34px; text-align: right; }
   .runtitle { font-size: 14px; font-weight: 650; color: var(--night-ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .arcbar { display: flex; align-items: center; gap: 10px; min-width: 0; }
-  .rate { height: 32px; padding: 0 11px; border-radius: 11px; background: var(--night-2); display: inline-grid; place-items: center; font-size: 16px; }
-  .flame { display: inline-flex; align-items: center; gap: 1px; font-size: 18px; color: #757ea3; transition: color 200ms; }
-  .flame.t1 { color: var(--sun); }
-  .flame.t2 { color: #f87e1a; }
-  .flame.t3 { color: #ee5b45; filter: drop-shadow(0 0 7px rgba(255, 90, 61, 0.65)); }
-  .fl { display: inline-flex; animation: pop 340ms var(--spring) both; }
-  .to { flex: 1; min-width: 20px; height: 8px; border-radius: 4px; background: var(--night-3); overflow: hidden; }
-  .to i { display: block; height: 100%; border-radius: 4px; background: #757ea3; transition: width 320ms var(--ease), background 200ms; }
-  .to i.t1 { background: var(--sun); }
-  .to i.t2 { background: #f87e1a; }
-  .to i.t3 { background: #ee5b45; }
   .goal { font-size: 13px; font-weight: 700; color: var(--night-ink-2); }
   .cheer { position: absolute; z-index: 6; left: 50%; top: 36%; display: flex; align-items: center; gap: 8px; padding: 12px 20px 12px 14px; border-radius: 22px; background: var(--sun); color: #3c2a0b; box-shadow: 0 6px 0 #be8709, 0 18px 30px rgba(0, 0, 0, 0.45); white-space: nowrap; pointer-events: none; animation: cheer 1600ms var(--ease) both; }
   .cheer b { font-size: 26px; font-weight: 800; letter-spacing: -0.02em; }
@@ -898,11 +770,8 @@
   /* while it is about to move on by itself, the button fills */
   .btn.go.auto::before { content: ''; position: absolute; inset: 0; background: rgba(255, 255, 255, 0.22); transform-origin: left; animation: fill var(--auto, 2300ms) linear both; }
   @keyframes fill { from { transform: scaleX(0); } }
-  .srcline { font-size: 13.5px; color: var(--night-ink-2); margin-top: 10px; }
-  .srcline b { color: var(--night-ink); }
   .note { font-family: var(--serif); font-style: italic; font-size: 18px; line-height: 1.3; margin-top: 8px; color: var(--night-ink); }
   .note.inl { font-size: 16px; color: var(--night-ink-2); margin-left: 38px; animation: rise 260ms var(--ease) 120ms both; }
-  .trap { color: #ffd38d; gap: 8px; margin-top: 2px; }
 
   .complete { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; padding: 0 20px 8px; width: 100%; max-width: 560px; margin: 0 auto; }
   .summary { justify-content: flex-start; padding-top: 40px; overflow-y: auto; }

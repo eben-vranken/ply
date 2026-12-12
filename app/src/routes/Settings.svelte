@@ -5,20 +5,18 @@
   import { model, regenerate, switchBand, currentBand, depthLimit, reloadFromDb, resetAllProgress, bandList } from '../lib/model.svelte';
   import { db } from '../lib/db';
   import { makeBackup, parseBackup, restoreBackup, shareBackup, type Backup } from '../lib/backup';
-  import { sync, syncNow, importPgn, filtersChanged } from '../lib/import/sync.svelte';
-  import { TIME_CLASSES } from '../lib/import/filters';
+  import { sync, syncNow } from '../lib/import/sync.svelte';
   import { sfx, buzz } from '../lib/fx';
   import Icon from '../lib/Icon.svelte';
   import { canVibrate } from '../lib/platform';
   import { fitMySchedule, useDefaultWeights, MIN_REVIEWS } from '../lib/srs/personal';
   import { configured, cloud, requestSync, syncLabel, logOut, deleteAccount, resetAccount, setPassword } from '../lib/cloud/cloud.svelte';
 
-  type Num = { k: 'newMoves' | 'newTraps' | 'maxReviews' | 'hardSeconds' | 'retention' | 'depth' | 'replyPct' | 'band' | 'rollover' | 'delay'; label: string; hint?: string; min: number; max: number; step: number; fmt: (v: number) => string };
+  type Num = { k: 'newMoves' | 'maxReviews' | 'hardSeconds' | 'retention' | 'depth' | 'replyPct' | 'band' | 'rollover' | 'delay'; label: string; hint?: string; min: number; max: number; step: number; fmt: (v: number) => string };
   const groups: [string, Num[]][] = [
     ['Daily limits', [
       { k: 'newMoves', label: 'New moves', min: 0, max: 50, step: 1, fmt: (v) => `${v}` },
-      { k: 'newTraps', label: 'New traps', hint: 'Punish, Danger', min: 0, max: 30, step: 1, fmt: (v) => `${v}` },
-      { k: 'maxReviews', label: 'Maximum reviews', hint: 'All card types', min: 20, max: 999, step: 10, fmt: (v) => `${v}` }
+      { k: 'maxReviews', label: 'Maximum reviews', min: 20, max: 999, step: 10, fmt: (v) => `${v}` }
     ]],
     ['Scheduling', [
       { k: 'hardSeconds', label: 'Hard threshold', hint: 'Slower than this per move counts as Hard', min: 3, max: 30, step: 1, fmt: (v) => `${v} s` },
@@ -52,22 +50,12 @@
   const toggles = ([
     ['autoNext', 'Move on after a clean answer', 'A wrong answer always waits for you'], ['sounds', 'Sounds'], ['vibration', 'Vibration'], ['showName', 'Show opening name while answering', 'Where you have two moves, Birch still says which']
   ] as Toggle[]).filter(([k]) => k !== 'vibration' || canVibrate());
-  function flip(c: string) {
-    const next = app.timeClasses.includes(c) ? app.timeClasses.filter((x) => x !== c) : [...app.timeClasses, c];
-    if (!next.length) return say('Keep at least one time control.');
-    app.timeClasses = next; filtersChanged();
-  }
-  function setRated(r: typeof app.gamesRated) { app.gamesRated = r; filtersChanged(); }
-  function setDay(k: 'gamesFrom' | 'gamesTo', v: string) { app[k] = v; filtersChanged(); }
 
   let status = $state('');
   let confirm = $state('');
   let asking = $state(false);
   // raw: a deep $state proxy cannot be stored in IndexedDB (DataCloneError on import)
   let pending = $state.raw<Backup | null>(null);
-  let pasting = $state(false);
-  let pgn = $state('');
-  let pasteSide = $state<'auto' | 'w' | 'b'>('auto');
   const say = (s: string) => { status = s; setTimeout(() => (status = ''), 3600); };
   function syncClick() { if (!app.username && !app.lichessUser) return say('Add your chess.com or Lichess username first.'); void syncNow(); }
   async function exportBackup() {
@@ -88,10 +76,6 @@
     await reloadFromDb();
     // the reload shows the loading screen, which unmounts this one: the app-wide notice carries the message
     model.notice = 'Backup imported. Lines regenerated.';
-  }
-  async function paste() {
-    try { const n = await importPgn(pgn, pasteSide); say(n ? `${n} game${n === 1 ? '' : 's'} imported. Analysing.` : 'No new games in that text.'); pgn = ''; pasting = false; }
-    catch (e) { say((e as Error).message); }
   }
   async function resetEverything() {
     try {
@@ -130,7 +114,6 @@
     try { await deleteAccount(); } catch (e) { say('Could not delete your account: ' + (e as Error).message); }
     finally { accountBusy = false; }
   }
-  const summary = $derived(sync.summary);
   // your own schedule: FSRS weights fitted to your reviews
   let reviewCount = $state(0);
   $effect(() => { void model.rev; void db.reviews.count().then((n) => (reviewCount = n)); });
@@ -269,49 +252,16 @@
   </div>
 
   <div class="pane grp">
-  <div class="sect"><h2 class="t-head">Your games</h2></div>
+  <div class="sect"><h2 class="t-head">Your rating</h2></div>
   <section class="card rows">
-    <p class="t-small intro">Ply fetches your games when you open it once a day or tap Sync now, and analyses them on this device. Nothing else is sent.</p>
-    <label class="r"><p class="lb grow">chess.com</p><input class="txt" placeholder="username" bind:value={app.username} onchange={save} autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="chess.com username" /></label>
+    <p class="t-small intro">Ply reads your rapid rating once a day, or when you tap Read rating, to pick the band your lines follow. Only the rating is read.</p>
+    <label class="r"><p class="lb grow">chess.com</p><input class="txt" placeholder="username" bind:value={app.username} onchange={() => { app.username = app.username.trim(); save(); }} autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="chess.com username" /></label>
     <label class="r"><p class="lb grow">Lichess</p><input class="txt" placeholder="username" bind:value={app.lichessUser} onchange={() => { app.lichessUser = app.lichessUser.trim(); save(); }} autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="Lichess username" /></label>
     <div class="r col">
-      <div><p class="lb">Time controls</p><p class="t-small">Classical is Lichess only</p></div>
-      <div class="pick wrap">{#each TIME_CLASSES as c}<button class:on={app.timeClasses.includes(c)} aria-pressed={app.timeClasses.includes(c)} onclick={() => flip(c)}>{c}</button>{/each}</div>
-    </div>
-    <div class="r">
-      <p class="lb grow">Games</p>
-      <div class="pick">{#each [['rated', 'Rated'], ['casual', 'Casual'], ['both', 'Both']] as const as [k, l]}<button class:on={app.gamesRated === k} aria-pressed={app.gamesRated === k} onclick={() => setRated(k)}>{l}</button>{/each}</div>
-    </div>
-    <div class="r col">
-      <div><p class="lb">Dates</p><p class="t-small">{app.gamesFrom ? '' : 'Without a start, the first sync takes the last three months. '}A change applies from the next sync.</p></div>
-      <div class="dates">
-        <label><span class="t-small">From</span><input type="date" class="txt" value={app.gamesFrom} max={app.gamesTo || undefined} onchange={(e) => setDay('gamesFrom', (e.target as HTMLInputElement).value)} /></label>
-        <label><span class="t-small">To</span><input type="date" class="txt" value={app.gamesTo} min={app.gamesFrom || undefined} onchange={(e) => setDay('gamesTo', (e.target as HTMLInputElement).value)} /></label>
-      </div>
-    </div>
-    <div class="r col">
-      <button class="btn quiet wide" onclick={syncClick} disabled={sync.running}><Icon name="wifi" size={20} /> {sync.running ? 'Syncing…' : 'Sync now'}</button>
+      <button class="btn quiet wide" onclick={syncClick} disabled={sync.running}><Icon name="wifi" size={20} /> {sync.running ? 'Reading…' : 'Read rating'}</button>
       {#if sync.text}<p class="t-small">{sync.text}</p>{/if}
-      {#if sync.analysing && sync.total}<div class="meter"><i style="width:{(sync.done / sync.total) * 100}%"></i></div>{/if}
-      {#if summary}
-        <p class="t-small">{summary.imported} new game{summary.imported === 1 ? '' : 's'} · {summary.uncovered} uncovered repl{summary.uncovered === 1 ? 'y' : 'ies'}</p>
-        {#if summary.lapsed.length}<p class="t-small">You left your repertoire here, so these cards are due again:</p><ul class="lapsed">{#each summary.lapsed as l}<li>{l}</li>{/each}</ul>{/if}
-      {/if}
-      {#if sync.error}
-        <p class="err">{sync.error}</p>
-        {#if !pasting}<button class="link" onclick={() => (pasting = true)}>Paste PGN instead</button>{/if}
-      {:else if !pasting}
-        <button class="link" onclick={() => (pasting = true)}>Paste PGN</button>
-      {/if}
-      {#if pasting}
-        <textarea class="pgn" rows="5" bind:value={pgn} placeholder="Paste one or many games in PGN"></textarea>
-        <div class="pick">
-          <button class:on={pasteSide === 'auto'} onclick={() => (pasteSide = 'auto')}>Detect</button>
-          <button class:on={pasteSide === 'w'} onclick={() => (pasteSide = 'w')}>I was White</button>
-          <button class:on={pasteSide === 'b'} onclick={() => (pasteSide = 'b')}>I was Black</button>
-        </div>
-        <button class="btn wide" onclick={paste} disabled={!pgn.trim()}>Import games</button>
-      {/if}
+      {#if sync.rating}<p class="t-small">{sync.rating.from} rapid {sync.rating.value} · lines follow the {currentBand()} band</p>{:else if app.rating}<p class="t-small">Last rating {app.rating} · lines follow the {currentBand()} band</p>{/if}
+      {#if sync.error}<p class="err">{sync.error}</p>{/if}
     </div>
   </section>
   </div>
@@ -367,21 +317,13 @@
   input[role='switch']:checked::after { transform: translateX(22px); }
   .txt { height: 44px; border-radius: 12px; border: 0; background: var(--ground); padding: 0 14px; text-align: right; width: 170px; user-select: text; font-weight: 600; }
   .pick { display: flex; gap: 6px; }
-  .pick.wrap { flex-wrap: wrap; }
-  .dates { display: flex; gap: 10px; }
-  .dates label { flex: 1; display: flex; flex-direction: column; gap: 4px; }
-  .dates .txt { width: 100%; text-align: left; }
   .pick button { height: 44px; padding: 0 13px; border-radius: 12px; background: var(--ground); font-weight: 650; font-size: 14px; color: var(--ink-2); }
   .pick button.on { background: var(--ink); color: var(--on-ink); }
   .link.danger { color: var(--bad-text); }
   .btn.sm { min-height: 44px; }
   .btn.bad { --face: var(--bad); --edge: #911101; }
   .status { margin-top: 14px; padding: 12px 14px; border-radius: 14px; background: var(--ink); color: var(--on-ink); font-size: 14px; animation: rise 200ms var(--ease) both; }
-  .meter { height: 8px; border-radius: 4px; background: var(--ground); overflow: hidden; }
-  .meter i { display: block; height: 100%; background: var(--good); }
   .err { color: var(--bad-text); font-weight: 600; font-size: 14px; }
-  .lapsed { margin: 0; padding-left: 18px; font-size: 13px; color: var(--ink-2); }
-  .pgn { width: 100%; border: 0; border-radius: 14px; background: var(--ground); padding: 12px; font: 13px/1.4 ui-monospace, monospace; color: var(--ink); user-select: text; resize: vertical; }
   .r.col { gap: 10px; }
   .foot { text-align: center; font-size: 12.5px; color: var(--ink-3); margin-top: 26px; }
   .about { display: none; }

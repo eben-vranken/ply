@@ -1,7 +1,6 @@
 <script lang="ts">
   import { go, app } from '../lib/state.svelte';
   import { model, isFocus as mastered, searchOpenings, summaries, resetSection, rareCards, retireRare, nameOf, sectionCoverage, type OpeningSummary } from '../lib/model.svelte';
-  import { db, type GameRow } from '../lib/db';
   import { sans, moveOrder, epdAfter } from '../lib/chess';
   import type { Section } from '../lib/srs/lines';
   import Sigil from '../lib/Sigil.svelte';
@@ -26,18 +25,6 @@
   let exporting = $state(false);
   let toast = $state('');
   function done(msg: string) { importing = false; exporting = false; toast = msg; setTimeout(() => (toast = ''), 6000); }
-  let games = $state<GameRow[]>([]);
-  $effect(() => { void model.rev; void db.games.orderBy('date').reverse().toArray().then((g) => (games = g)); });
-  const uncovered = $derived.by(() => {
-    const m = new Map<string, { path: string[]; side: 'w' | 'b'; times: number }>();
-    for (const g of games) if (g.uncovered) {
-      const k = g.colour + g.uncovered.join(' ');
-      const cur = m.get(k) ?? { path: g.uncovered, side: g.colour, times: 0 };
-      cur.times++; m.set(k, cur);
-    }
-    return [...m.values()].sort((a, b) => b.times - a.times).slice(0, 12);
-  });
-
   async function reset(s: Section) { asking = null; await resetSection(s); }
 </script>
 
@@ -116,22 +103,6 @@
   </div>
 
   <div class="pane aside">
-  <div class="sect"><h2 class="t-head">Uncovered in your games</h2></div>
-  <div class="stack">
-    {#each uncovered as u}
-      {@const end = epdAfter(u.path)}
-      <div class="card unc">
-        <div class="grow">
-          <p class="t-name nm">{nameOf(end, u.path)[1]}{#if nameOf(end, u.path)[0]}<span class="eco">{nameOf(end, u.path)[0]}</span>{/if}</p>
-          <p class="meta">{moveOrder(sans(u.path))} · met {u.times} time{u.times === 1 ? '' : 's'}</p>
-        </div>
-        <button class="btn quiet sm" onclick={() => go(`/explore?side=${u.side}&p=${encodeURIComponent(u.path.join(' '))}`)}>Learn from here</button>
-      </div>
-    {:else}
-      <p class="t-small">{app.username || app.lichessUser ? 'Every reply your opponents played is in your lines.' : 'Sync your chess.com or Lichess games to see replies your lines miss.'}</p>
-    {/each}
-  </div>
-
   <div class="sect"><h2 class="t-head">Rare cards</h2></div>
   <div class="card unc">
     <p class="grow t-small"><b style="color:var(--ink)">{rare.length} card{rare.length === 1 ? '' : 's'}</b> sit in positions your lines no longer reach at this band. They keep their schedule until you retire them.</p>
@@ -171,7 +142,7 @@
   .confirm { margin-bottom: 10px; }
   .unc { display: flex; align-items: center; gap: 12px; }
   .btn.sm { min-height: 44px; padding: 0 14px; font-size: 14.5px; border-radius: 13px; box-shadow: 0 4px 0 var(--edge); white-space: nowrap; }
-  /* ---------- desktop: openings as a grid, your games in a column beside them (DESIGN.md, "Desktop") ---------- */
+  /* ---------- desktop: openings as a grid, rare cards in a column beside them (DESIGN.md, "Desktop") ---------- */
   @media (min-width: 1024px) and (min-height: 600px) {
     .screen.rep { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); grid-template-areas: 'top top' 'main aside'; column-gap: 32px; align-content: start; align-items: start; padding: 28px max(32px, calc((100% - 1480px) / 2)) 48px; }
     .rep .pane { display: block; min-width: 0; }

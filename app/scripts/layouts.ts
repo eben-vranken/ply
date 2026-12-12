@@ -84,7 +84,7 @@ for (const [name, s] of Object.entries(SIZES)) {
     await page.goto(url + '#/today'); await page.waitForTimeout(500);
     await page.keyboard.press('Control+k'); await page.keyboard.type('sicil'); await shot('palette');
     await page.keyboard.press('Escape');
-    const want = async () => (await page.locator('.prompt').innerText({ timeout: 400 }).catch(() => '')).replace(/\s+/g, ' ').match(/(?:move is|Play|safe move is) ([^ .]+)/)?.[1];
+    const want = async () => (await page.locator('.prompt').innerText({ timeout: 400 }).catch(() => '')).replace(/\s+/g, ' ').match(/(?:move is|Play) ([^ .]+)/)?.[1];
     let clock = new Date('2026-11-16T10:00:00').getTime();
     const hintOn = () => page.getByRole('button', { name: 'Hint' }).isEnabled().catch(() => false);
     /** answer by typing until `until` is on screen: the named move, or a wrong one on purpose so the trainer names it */
@@ -111,7 +111,6 @@ for (const [name, s] of Object.entries(SIZES)) {
     // session complete: a Today session cut down to one new move
     await page.goto(url + '#/settings'); await page.waitForTimeout(400);
     for (let i = 0; i < 9; i++) await page.getByRole('button', { name: 'Less New moves' }).click();
-    for (let i = 0; i < 5; i++) await page.getByRole('button', { name: 'Less New traps' }).click();
     await page.goto(url + '#/today'); await page.waitForTimeout(500);
     await page.getByRole('button', { name: /Start|Continue/ }).first().click();
     await page.waitForSelector('.room');

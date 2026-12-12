@@ -8,7 +8,7 @@ import { pick, newer, mergeApp, shareableApp, same, type Version, type AppRow } 
 
 /** Key columns of each server table (supabase/migrations). */
 export const KEYS: Record<SyncedTable, string[]> = {
-  settings: ['key'], repertoire: ['side', 'epd'], book: ['side', 'epd'], cards: ['id'], reviews: ['card_id', 'at'], games: ['url']
+  settings: ['key'], repertoire: ['side', 'epd'], book: ['side', 'epd'], cards: ['id'], reviews: ['card_id', 'at']
 };
 export interface ServerRow { [key: string]: unknown; data: Record<string, unknown> | null; updated_at: number; deleted: boolean; seq?: number; synced_at?: string }
 
@@ -48,7 +48,6 @@ export function keyCols(t: SyncedTable, k: string): Row {
     case 'repertoire': case 'book': { const i = k.indexOf('|'); return { side: k.slice(0, i), epd: k.slice(i + 1) }; }
     case 'cards': return { id: k };
     case 'reviews': { const i = k.lastIndexOf('|'); return { card_id: k.slice(0, i), at: Number(k.slice(i + 1)) }; }
-    case 'games': return { url: k };
   }
 }
 function serverKey(t: SyncedTable, s: ServerRow): string {
@@ -57,7 +56,6 @@ function serverKey(t: SyncedTable, s: ServerRow): string {
     case 'repertoire': case 'book': return s.side + '|' + s.epd;
     case 'cards': return s.id as string;
     case 'reviews': return s.card_id + '|' + Number(s.at);
-    case 'games': return s.url as string;
   }
 }
 
@@ -88,7 +86,6 @@ async function localRow(db: PlyDB, t: SyncedTable, k: string): Promise<Row | und
     case 'book': return db.book.get([kc.side as 'w', kc.epd as string]) as Promise<Row | undefined>;
     case 'cards': return db.cards.get(k) as Promise<Row | undefined>;
     case 'reviews': return db.reviews.where('[cardId+at]').equals([kc.card_id as string, kc.at as number]).first() as Promise<Row | undefined>;
-    case 'games': return db.games.get(k) as Promise<Row | undefined>;
   }
 }
 function primaryKey(t: SyncedTable, r: Row): IndexableType {
@@ -97,7 +94,6 @@ function primaryKey(t: SyncedTable, r: Row): IndexableType {
     case 'repertoire': case 'book': return [r.side as string, r.epd as string];
     case 'cards': return r.id as string;
     case 'reviews': return r.id as number;
-    case 'games': return r.url as string;
   }
 }
 

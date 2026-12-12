@@ -1,4 +1,4 @@
-// Lichess public API: study PGN (repertoire import), a player's games (game sync) and rating.
+// Lichess public API: study PGN (repertoire import) and a player's rating.
 // No token: only public data. The API asks for one request at a time and a minute's wait after
 // HTTP 429, so every request goes through one queue that does exactly that.
 //
@@ -50,22 +50,7 @@ export async function studyPgn(input: string, onWait?: (ms: number) => void): Pr
   return text;
 }
 
-// ---------------------------------------------------------------- players and games
-import type { GameRow } from '../db';
-import type { Side } from '../chess';
-export interface LichessGame {
-  id: string;
-  rated: boolean;
-  variant: string;
-  speed: string; // ultraBullet bullet blitz rapid classical correspondence
-  createdAt: number;
-  lastMoveAt: number;
-  status: string;
-  players: { white: { user?: { name: string; id: string }; rating?: number }; black: { user?: { name: string; id: string }; rating?: number } };
-  winner?: 'white' | 'black';
-  pgn?: string;
-}
-
+// ---------------------------------------------------------------- players
 /** Rapid rating of a Lichess player (null when they have no rapid games). */
 export async function lichessRapid(user: string, onWait?: (ms: number) => void): Promise<number | null> {
   const r = await lichessFetch(`/api/user/${encodeURIComponent(user)}`, { headers: { Accept: 'application/json' } }, onWait);
@@ -75,57 +60,4 @@ export async function lichessRapid(user: string, onWait?: (ms: number) => void):
   if (j.disabled) throw new Error('That Lichess account is closed');
   const rapid = j.perfs?.rapid;
   return rapid?.games ? rapid.rating ?? null : null;
-}
-
-export interface GameQuery { since?: number; until?: number; rated?: boolean; perfTypes?: string[]; max?: number }
-
-/** Query string for the games export; the PGN comes inside each JSON line. */
-export function gamesQuery(q: GameQuery): string {
-  const p = new URLSearchParams({ pgnInJson: 'true', clocks: 'false', evals: 'false', opening: 'false', moves: 'true', tags: 'true', finished: 'true' });
-  if (q.since) p.set('since', String(q.since));
-  if (q.until) p.set('until', String(q.until));
-  if (q.rated !== undefined) p.set('rated', String(q.rated));
-  if (q.perfTypes?.length) p.set('perfType', q.perfTypes.join(','));
-  if (q.max) p.set('max', String(q.max));
-  return p.toString();
-}
-
-/** Lichess speeds for the time classes in Settings. */
-export const SPEEDS: Record<string, string> = { Rapid: 'rapid', Blitz: 'blitz', Daily: 'correspondence', Classical: 'classical', Bullet: 'bullet' };
-
-/** A Lichess game as a stored game: null for other variants and games without the player or moves. */
-export function lichessRow(g: LichessGame, user: string): GameRow | null {
-  if (g.variant !== 'standard' || !g.pgn) return null;
-  const me = user.toLowerCase();
-  const colour: Side | null = g.players.white.user?.id === me ? 'w' : g.players.black.user?.id === me ? 'b' : null;
-  if (!colour) return null;
-  const opp = colour === 'w' ? g.players.black : g.players.white;
-  const result = !g.winner ? 'draw' : (g.winner === 'white') === (colour === 'w') ? 'win' : 'loss';
-  return {
-    url: `${LICHESS}/${g.id}`, pgn: g.pgn, colour, opponent: opp.user?.name ?? 'Anonymous', result, date: g.lastMoveAt || g.createdAt,
-    timeClass: g.speed === 'correspondence' ? 'daily' : g.speed, rating: (colour === 'w' ? g.players.white : g.players.black).rating, evals: [], analyzed: 0
-  };
-}
-
-/** A player's games, newest first, read line by line as Lichess streams them. */
-export async function lichessGames(user: string, q: GameQuery, onGame?: (n: number) => void, onWait?: (ms: number) => void): Promise<LichessGame[]> {
-  const r = await lichessFetch(`/api/games/user/${encodeURIComponent(user)}?${gamesQuery(q)}`, { headers: { Accept: 'application/x-ndjson' } }, onWait);
-  if (r.status === 404) throw new Error('No Lichess player with that name');
-  if (r.status === 429) throw new Error('Lichess is busy. Try again in a few minutes.');
-  if (!r.ok) throw new Error(`Lichess answered ${r.status}`);
-  const out: LichessGame[] = [];
-  const take = (line: string) => { if (line.trim()) { out.push(JSON.parse(line)); onGame?.(out.length); } };
-  if (!r.body) { (await r.text()).split('\n').forEach(take); return out; }
-  const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
-  let buf = '';
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buf += value;
-    const lines = buf.split('\n');
-    buf = lines.pop()!;
-    lines.forEach(take);
-  }
-  take(buf);
-  return out;
 }

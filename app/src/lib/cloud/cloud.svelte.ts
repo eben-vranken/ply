@@ -216,7 +216,7 @@ export function autoSyncCloud() {
   void requestSync();
 }
 
-const LABEL: Record<SyncedTable, [string, string]> = { settings: ['setting', 'settings'], repertoire: ['repertoire position', 'repertoire positions'], book: ['book reply', 'book replies'], cards: ['card', 'cards'], reviews: ['review', 'reviews'], games: ['game', 'games'] };
+const LABEL: Record<SyncedTable, [string, string]> = { settings: ['setting', 'settings'], repertoire: ['repertoire position', 'repertoire positions'], book: ['book reply', 'book replies'], cards: ['card', 'cards'], reviews: ['review', 'reviews'] };
 
 async function syncNowOnce(): Promise<boolean> {
   const user = cloud.user!;
@@ -231,7 +231,7 @@ async function syncNowOnce(): Promise<boolean> {
     if (r.changed.size) await applyRemote(r.changed);
     cloud.status = 'idle'; cloud.error = ''; cloud.lastAt = Date.now();
     if (r.first) {
-      const parts = (['cards', 'reviews', 'repertoire', 'games'] as SyncedTable[]).filter((t) => r.pulled[t]).map((t) => `${r.pulled[t]!.toLocaleString('en')} ${LABEL[t][r.pulled[t] === 1 ? 0 : 1]}`);
+      const parts = (['cards', 'reviews', 'repertoire'] as SyncedTable[]).filter((t) => r.pulled[t]).map((t) => `${r.pulled[t]!.toLocaleString('en')} ${LABEL[t][r.pulled[t] === 1 ? 0 : 1]}`);
       if (parts.length) model.notice = `From your account: ${parts.join(', ')}. Everything on this device was kept too.`;
     }
     return true;

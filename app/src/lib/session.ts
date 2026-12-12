@@ -1,4 +1,4 @@
-// What the training room plays. Every card type becomes an Item: a start
+// What the training room plays. Every line of your openings becomes an Item: a start
 // position, moves set up instantly, then a sequence where the opponent's moves
 // auto-play and yours are asked. Moves are UCI throughout.
 import type { Side } from './chess';
@@ -11,7 +11,7 @@ export interface Ask {
   graded?: boolean;
   /** Learn style: arrow and note, then play it */
   intro?: boolean;
-  /** any of these is correct (Mistake cards) */
+  /** any of these is correct (Drill: any of your moves here) */
   accepted?: string[];
   /** your other moves at a branch position */
   other?: string[];
@@ -19,7 +19,7 @@ export interface Ask {
   cue?: string;
 }
 
-export type Kind = 'line' | 'new' | 'punish' | 'danger' | 'puzzle' | 'mistake' | 'drill';
+export type Kind = 'line' | 'new' | 'drill';
 
 export interface Item {
   kind: Kind;
@@ -36,26 +36,13 @@ export interface Item {
   order: string;
   /** other move orders reaching it, shown on tap */
   others?: string[];
-  source?: string;
   note?: string;
   /** the line's colour in the skill tree, for your moves from index `from` on (before it the line is still the opening's trunk) */
   tint?: { from: number; colour: string };
-  /** Danger: the tempting wrong move and how it is punished */
-  bait?: { uci: string; san: string; refute: string[] };
-  /** Mistake: what you played in the game and how it was punished */
-  played?: { uci: string; refute: string[] };
-  /** single-card items (traps, puzzles, mistakes): graded as one card */
-  card?: string;
-  /** a trap or puzzle not yet a card: created when answered */
-  intro?: { kind: 'trap' | 'puzzle'; ref: string };
   /** a new Move card introduced in this item */
   spec?: MoveSpec;
   /** Drill: replies are drawn live from the tree, any of your moves is accepted */
   drill?: { depth: number; rare: boolean };
-  /** a Lichess puzzle's id, to fetch the game before it */
-  puzzle?: string;
-  /** Arcade: what the position is, how hard it is, and whether it came back after a miss */
-  arcade?: { key: string; level: number; back?: boolean };
   /** a review line from its landmark (srs/segment.ts): moves before this index without an ask play fast */
   scrub?: number;
   /** the opponent reply that sets the line apart: paused on and named */

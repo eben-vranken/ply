@@ -3,7 +3,7 @@ import { logCheck, formatLogCheck } from './logcheck';
 import type { CardRow, RepRow, ReviewRow } from './db';
 
 const DAY = 864e5;
-const c = (id: string, epd: string, move: string): CardRow => ({ id, type: 'move', side: 'w', epd, move, answer: [], line: [], label: '', fsrs: {} as never, due: 0, suspended: 0, created: 0, lapses: 0 });
+const c = (id: string, epd: string, move: string): CardRow => ({ id, type: 'move', side: 'w', epd, move, label: '', fsrs: {} as never, due: 0, suspended: 0, created: 0, lapses: 0 });
 const r = (cardId: string, day: number, rating: 1 | 2 | 3, over: Partial<ReviewRow> = {}): ReviewRow => ({ cardId, at: day * DAY, rating, ms: 2000, mode: 'today', stage: 'young', ...over });
 
 describe('log check', () => {

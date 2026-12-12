@@ -2,12 +2,12 @@
 // Big structures live outside $state (they are large and change wholesale);
 // `model.rev` ticks whenever they change, so views re-derive from it.
 import { app, save, onSave, replaceSettings, DEFAULTS, type Settings } from './state.svelte';
-import { db, rawDb, removeRows, removeReview, SYNCED, type CardRow, type RepRow, type ReviewRow, type Mode, type CardType, type ArcadeMemory, type BookRow } from './db';
-import { ensureFiles, loadBand, newerVersion, BANDS, type Loaded, type Trap, type Puzzle, type Opening } from './data';
+import { db, rawDb, removeRows, removeReview, SYNCED, type CardRow, type RepRow, type ReviewRow, type Mode, type BookRow } from './db';
+import { ensureFiles, loadBand, newerVersion, BANDS, type Loaded, type Opening } from './data';
 import { START_EPD, child, epdAfter, san, sans, moveOrder, turnOf, fenOf, hashId, type Side } from './chess';
 import { branchCues } from './cue';
 import { makeCtx, generate, pathTo, coverage, myMoves, replies, lineReplies, otherOrders, moveId, sectionOf, type Ctx, type Lines, type MoveSpec, type Section, type GenOpts, type Pos } from './srs/lines';
-import { buildQueue, dayStart, NEAR_R, type QItem, type TrapSpec } from './srs/queue';
+import { buildQueue, dayStart, NEAR_R, type QItem } from './srs/queue';
 import { grade, retrievability, stageOf, createEmptyCard, revive, Rating, type Stage, type Card } from './srs/fsrs';
 import { earnsCredit, HARD_DIFFICULTY } from './srs/credit';
 import { segment, deviationText, wholeLineToday } from './srs/segment';
@@ -34,8 +34,6 @@ const rep = new Map<string, RepRow>();
 /** your own book: opponent replies your lines follow beyond the band's tree */
 const book = new Map<string, BookRow>();
 const cards = new Map<string, CardRow>();
-let trapById = new Map<string, Trap>();
-let puzzleById = new Map<string, Puzzle>();
 let reviewsToday: ReviewRow[] = [];
 const rk = (side: Side, epd: string) => side + '|' + epd;
 const bump = () => { model.rev++; };
@@ -103,9 +101,7 @@ async function loadAll(band: number) {
   model.status = 'loading';
   D = await loadBand(band);
   model.band = band;
-  ctx = makeCtx(D.tree, D.openings, D.traps);
-  trapById = new Map(D.traps.map((t) => [t.id, t]));
-  puzzleById = new Map(D.puzzles.map((p) => [p.id, p]));
+  ctx = makeCtx(D.tree, D.openings);
   rep.clear();
   for (const r of await db.repertoire.toArray()) rep.set(rk(r.side, r.epd), r);
   book.clear();
@@ -113,9 +109,7 @@ async function loadAll(band: number) {
   if (!rep.size) await chooseStarter();
   cards.clear();
   for (const c of await db.cards.toArray()) cards.set(c.id, c);
-  await dropUnscheduled();
   reviewsToday = await db.reviews.where('at').aboveOrEqual(today0()).toArray();
-  await loadArcade();
   regenerate();
   model.status = 'ready';
   bump();
@@ -244,26 +238,10 @@ export async function chooseStarter() {
   bump();
 }
 
-/** A repertoire deviation in one of your games: that card gets Again. */
-/** Lapse a card for a game deviation; a game played before you learned the move does not count. */
-export async function lapse(cardId: string, playedAt = Date.now()): Promise<boolean> {
-  const c = cards.get(cardId);
-  if (!c || c.suspended || playedAt < c.created) return false;
-  await review(c, Rating.Again, 0, 'today', new Date(), []);
-  bump();
-  return true;
-}
 export async function addCards(rows: CardRow[]) {
   for (const r of rows) if (!cards.has(r.id)) cards.set(r.id, r);
   await db.cards.bulkPut(rows.map((r) => $state.snapshot(r) as CardRow));
   bump();
-}
-/** Puzzles and mistakes from your games are no longer cards: the ones made before go. */
-async function dropUnscheduled() {
-  const old = [...cards.values()].filter((c) => c.type === 'puzzle' || c.type === 'mistake').map((c) => c.id);
-  if (!old.length) return;
-  for (const id of old) cards.delete(id);
-  await removeRows('cards', old);
 }
 export async function deleteCard(id: string) {
   cards.delete(id);
@@ -315,36 +293,19 @@ async function retireDropped(before: Set<string>, under?: string) {
 
 // ---------------------------------------------------------------- lines and candidates
 let newMoveSpecs: MoveSpec[] = [];
-let newTrapSpecs: TrapSpec[] = [];
-export const candidates = () => ({ moves: newMoveSpecs, traps: newTrapSpecs });
+export const candidates = () => ({ moves: newMoveSpecs });
 
 export function regenerate() {
   if (!ctx) return;
   L.w = generate(ctx, mine, genOpts('w'), bookAt);
   L.b = generate(ctx, mine, genOpts('b'), bookAt);
   newMoveSpecs = [...L.w.cards.values(), ...L.b.cards.values()].filter((s) => !cards.has(s.id));
-  newTrapSpecs = trapCandidates().filter((t) => !cards.has(t.id));
   bump();
-}
-
-function trapCandidates(): TrapSpec[] {
-  if (!D) return [];
-  const out: TrapSpec[] = [];
-  for (const t of D.traps) {
-    const Ls = L[t.side];
-    if (!Ls?.pos.has(t.epd) || turnOf(t.epd) !== t.side) continue;
-    if (t.kind === 'danger') {
-      const my = movesAt(t.side, t.epd);
-      if (!my.length || my.includes(t.bait!)) continue;
-    }
-    out.push({ id: 't' + t.id, type: t.kind, score: t.freq * t.loss });
-  }
-  return out;
 }
 
 /** Move cards whose position your lines no longer reach. */
 export function rareCards(): CardRow[] {
-  return [...cards.values()].filter((c) => c.type === 'move' && !c.suspended && !L[c.side]?.cards.has(c.id));
+  return [...cards.values()].filter((c) => !c.suspended && !L[c.side]?.cards.has(c.id));
 }
 export async function retireRare() {
   const r = rareCards();
@@ -357,16 +318,13 @@ export async function retireRare() {
 export function doneToday() {
   const t0 = today0();
   const rs = reviewsToday.filter((r) => r.at >= t0);
-  const intro = (types: CardType[]) => rs.filter((r) => r.stage === 'new' && types.includes(typeOfCard(r.cardId))).length;
   return {
     // moves credited on the way (not due) do not use up the day's review limit
     reviews: rs.filter((r) => r.stage !== 'new' && r.mode !== 'learn' && !r.implicit).length,
-    newMoves: intro(['move']),
-    newTraps: intro(['punish', 'danger']),
+    newMoves: rs.filter((r) => r.stage === 'new').length,
     all: rs.length
   };
 }
-const typeOfCard = (id: string): CardType => cards.get(id)?.type ?? (id[0] === 't' ? 'punish' : id[0] === 'z' ? 'puzzle' : id[0] === 'k' ? 'mistake' : 'move');
 
 /** Extra new moves (+5) count for the study day they were granted on. */
 export function grantExtraNew(n: number) {
@@ -385,8 +343,7 @@ export function todayQueue(): QItem[] {
     newMoves: newMoveSpecs,
     focus: focusSpecs(),
     focusOnly: learningAny(),
-    newTraps: newTrapSpecs,
-    limits: limitsFor({ newMoves: app.newMoves, newTraps: app.newTraps, maxReviews: app.maxReviews }, app.catchUp, today0()),
+    limits: limitsFor({ newMoves: app.newMoves, maxReviews: app.maxReviews }, app.catchUp, today0()),
     done: doneToday(),
     extraNew: app.extraDay === today0() ? app.extraNew : 0,
     retrievability: (c) => retrievability(c.fsrs, new Date(now), app.retention / 100)
@@ -400,7 +357,6 @@ export function todayCounts() {
   let due = 0, fresh = 0;
   for (const i of q) {
     if (i.kind === 'line') due += i.due.length;
-    else if (i.kind === 'card') i.card.fsrs.state === 0 ? fresh++ : due++;
     else fresh++;
   }
   // every due review, whether or not today's limits leave room for it: the honest number
@@ -535,52 +491,6 @@ function newMoveItem(spec: MoveSpec): Item {
   return lineItem(spec.side, path, new Set(), { intro: spec });
 }
 
-function trapItem(t: Trap, id: string, isNew: boolean): Item {
-  const Ls = L[t.side];
-  const path = Ls?.pos.has(t.epd) ? pathTo(Ls, t.epd) : [];
-  const start = path.length || t.epd === START_EPD ? START_EPD : t.epd;
-  const asks: Record<number, Ask> = {};
-  const answer = t.kind === 'danger' ? [movesAt(t.side, t.epd)[0] ?? t.answer[0]] : t.line;
-  answer.forEach((_, i) => { if (i % 2 === 0) asks[i] = {}; });
-  const pct = Math.round(t.freq * 100);
-  const bait = t.bait ? sans([t.bait], t.epd)[0] : '';
-  return {
-    kind: t.kind, side: t.side, start, setup: path, moves: answer, asks,
-    prompt: t.kind === 'punish' ? 'They blundered. Punish it' : 'Careful. Find the safe move',
-    label: labelOf(t.epd, path), order: path.length ? moveOrder(sans(path), true) : '',
-    source: t.kind === 'punish' ? `Punish · played by ${pct}% at your band` : `Danger · ${pct}% at your band play ${bait}`,
-    note: noteAt(t.side, t.epd),
-    bait: t.kind === 'danger' ? { uci: t.bait!, san: bait, refute: t.refute ?? [] } : undefined,
-    card: id, intro: isNew ? { kind: 'trap', ref: t.id } : undefined
-  };
-}
-
-function puzzleItem(p: Puzzle): Item {
-  const side: Side = p.fen.split(' ')[1] === 'w' ? 'b' : 'w';
-  const asks: Record<number, Ask> = {};
-  p.moves.forEach((_, i) => { if (i % 2 === 1) asks[i] = {}; });
-  const fams = [...new Set(p.families.map((f) => D!.openings[f]?.family).filter(Boolean))];
-  return {
-    kind: 'puzzle', side, start: p.fen, setup: [], moves: p.moves, asks, puzzle: p.id,
-    prompt: 'Find the best line', label: D!.openings[p.families.at(-1)!]?.name ?? fams[0] ?? 'Puzzle', order: '',
-    source: `Puzzle · rated ${p.rating} · ${fams.join(', ')}`
-  };
-}
-
-function cardItem(c: CardRow): Item | null {
-  if (c.type === 'move') return lineItem(c.side, [...(L[c.side]?.pos.has(c.epd) ? pathTo(L[c.side]!, c.epd) : c.path ?? []), c.move], new Set([c.id]));
-  if (c.type === 'mistake' || c.type === 'puzzle') return null;
-  const t = trapById.get(c.ref!);
-  return t ? trapItem(t, c.id, false) : storedTrapItem(c);
-}
-/** A trap card whose band file no longer has it still plays from its stored answer. */
-function storedTrapItem(c: CardRow): Item {
-  const t: Trap = { id: c.ref ?? c.id, kind: c.type as 'punish' | 'danger', epd: c.epd, side: c.side, answer: c.answer, line: c.line, bait: c.bait, refute: c.refute, loss: 0, freq: 0, o: c.opening ?? 0 };
-  const it = trapItem(t, c.id, false);
-  it.source = c.source;
-  return it;
-}
-
 /**
  * Phase 2's A/B (docs/ROADMAP.md): each session plays its review lines from their landmark (1) or
  * from move 1 as before (0), chosen at random unless Settings fixes it. Every review logs which.
@@ -598,9 +508,7 @@ export function itemsFor(q: QItem[], fresh = true): Item[] {
   for (const i of q) {
     let it: Item | null = null;
     if (i.kind === 'line') { it = lineItem(i.side, i.path, new Set(i.due), { segment: arm === 1, target: i.target }); it.seg = arm; }
-    else if (i.kind === 'new') it = newMoveItem(i.spec);
-    else if (i.kind === 'card') it = cardItem(i.card);
-    else { const t = trapById.get(i.spec.id.slice(1)); if (t) it = trapItem(t, i.spec.id, true); }
+    else it = newMoveItem(i.spec);
     if (it) { it.today = true; out.push(it); }
   }
   return out;
@@ -608,22 +516,20 @@ export function itemsFor(q: QItem[], fresh = true): Item[] {
 
 /** Drill a list of cards (Weakest cards): plays them without touching the schedule. */
 export function drillItemsFor(list: CardRow[]): Item[] {
-  return list.map(cardItem).filter((i): i is Item => !!i).map((i) => {
+  return list.map(cardItem).map((i) => {
     const asks = Object.fromEntries(Object.entries(i.asks).map(([k, a]) => [k, { ...a, graded: false, intro: false }]));
-    return { ...i, asks, card: undefined, intro: undefined, kind: i.kind === 'line' ? 'drill' : i.kind };
+    return { ...i, asks, kind: 'drill' as const };
   });
 }
+/** A move card's line, played up to and including its move. */
+const cardPath = (c: CardRow) => [...(L[c.side]?.pos.has(c.epd) ? pathTo(L[c.side]!, c.epd) : c.path ?? []), c.move];
+const cardItem = (c: CardRow): Item => lineItem(c.side, cardPath(c), new Set([c.id]));
 
 /** Learning cards due again within the session come back while the app is open. */
 export function requeue(): Item[] {
   const soon = Date.now() + 10 * 60_000;
-  const due = [...cards.values()].filter((c) => !c.suspended && c.fsrs.state !== 0 && (c.fsrs.state === 1 || c.fsrs.state === 3) && c.due <= soon);
-  const q: QItem[] = [];
-  const moves = due.filter((c) => c.type === 'move');
-  if (moves.length) {
-    for (const c of moves) q.push({ kind: 'line', side: c.side, path: [...(L[c.side]?.pos.has(c.epd) ? pathTo(L[c.side]!, c.epd) : c.path ?? []), c.move], due: [c.id] });
-  }
-  for (const c of due.filter((c) => c.type !== 'move')) q.push({ kind: 'card', card: c });
+  const due = [...cards.values()].filter((c) => !c.suspended && (c.fsrs.state === 1 || c.fsrs.state === 3) && c.due <= soon);
+  const q: QItem[] = due.map((c) => ({ kind: 'line', side: c.side, path: cardPath(c), due: [c.id] }));
   return itemsFor(q, false);
 }
 
@@ -788,7 +694,7 @@ export function learnBrake(): string | null {
   let learning = 0, tomorrow = 0;
   const end = today0() + 2 * 864e5;
   for (const c of cards.values()) {
-    if (c.suspended || c.fsrs.state === 0 || (c.type !== 'move' && c.type !== 'punish' && c.type !== 'danger')) continue;
+    if (c.suspended || c.fsrs.state === 0) continue;
     if (c.fsrs.state === 1 || c.fsrs.state === 3) learning++;
     else if (c.due < end) tomorrow++;
   }
@@ -836,37 +742,6 @@ export function learnItemsFor(missed: { side: Side; epd: string; uci: string }[]
   return out;
 }
 
-/** Traps and puzzles that start in a subtree. */
-export function subtreeTraps(side: Side, path: string[]) {
-  if (!D) return { punish: [] as Trap[], danger: [] as Trap[], puzzles: [] as Puzzle[] };
-  const Ls = L[side];
-  const at = epdAfter(path);
-  const under = new Set<string>();
-  if (Ls?.pos.has(at)) {
-    for (const p of Ls.pos.values()) {
-      let q: Pos | undefined = p;
-      while (q) { if (q.epd === at) { under.add(p.epd); break; } q = q.parent ? Ls.pos.get(q.parent) : undefined; }
-    }
-  } else {
-    // outside your lines: walk the tree below this position (your side plays its default)
-    const seen = new Set<string>();
-    const walk = (e: string, d: number) => {
-      if (seen.has(e) || d > 30 || !D!.tree[e]) return;
-      seen.add(e); under.add(e);
-      for (const [u, g] of D!.tree[e].m) if (g >= 50 && g / D!.tree[e].g >= 0.03) walk(child(e, u), d + 1);
-    };
-    walk(at, 0);
-  }
-  const ts = D.traps.filter((t) => t.side === side && under.has(t.epd));
-  const o = D.tree[at]?.o;
-  const fam = o !== undefined ? D.openings[o].family : null;
-  const puzzles = fam && path.length >= 3 ? D.puzzles.filter((p) => (p.fen.split(' ')[1] === 'w' ? 'b' : 'w') === side && p.families.some((f) => D!.openings[f]?.family === fam)) : [];
-  return { punish: ts.filter((t) => t.kind === 'punish'), danger: ts.filter((t) => t.kind === 'danger'), puzzles };
-}
-
-export const trapPreview = (t: Trap) => trapItem(t, 't' + t.id, false);
-export const puzzlePreview = (p: Puzzle) => puzzleItem(p);
-
 /** Drill: a line from `path`, opponent replies drawn by frequency (or evenly with Rare replies). */
 export function drillLine(side: Side, path: string[], rare: boolean): Item | null {
   if (!D) return null;
@@ -900,14 +775,6 @@ export function drillLine(side: Side, path: string[], rare: boolean): Item | nul
     label: labelOf(epdAfter(path), path), order: moveOrder(sans(path), true), drill: { depth: limit, rare }
   };
 }
-export function drillTrapItems(side: Side, path: string[]): Item[] {
-  const s = subtreeTraps(side, path);
-  const ts = [...s.punish, ...s.danger].map((t) => trapItem(t, 't' + t.id, false));
-  const ps = s.puzzles.slice(0, 20).map((p) => puzzleItem(p));
-  return shuffle([...ts, ...ps]).map((i) => ({ ...i, card: undefined, intro: undefined }));
-}
-function shuffle<T>(a: T[]): T[] { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
-
 /** Drill continuation after you picked a different one of your moves. */
 export function drillContinue(side: Side, epd: string, rare: boolean, movesSoFar: number): string[] {
   const out: string[] = [];
@@ -931,10 +798,10 @@ export function drillContinue(side: Side, epd: string, rare: boolean, movesSoFar
 // ---------------------------------------------------------------- grading
 export interface Applied { rating: number; due: number | null; undo: () => Promise<void> }
 
-function newCardRow(item: Item, id: string, type: CardType, epd: string, move: string, now: Date): CardRow {
-  const path = type === 'move' ? (L[item.side]?.pos.has(epd) ? pathTo(L[item.side]!, epd) : []) : item.setup;
+function newCardRow(item: Item, id: string, epd: string, move: string, now: Date): CardRow {
+  const path = L[item.side]?.pos.has(epd) ? pathTo(L[item.side]!, epd) : [];
   return {
-    id, type, side: item.side, epd, move, answer: [], line: [], label: labelOf(epd, path), path, source: item.source,
+    id, type: 'move', side: item.side, epd, move, label: labelOf(epd, path), path,
     fsrs: createEmptyCard(now), due: +now, suspended: 0, created: +now, lapses: 0, opening: openingAt(epd, path)?.id
   };
 }
@@ -956,114 +823,6 @@ async function review(c: CardRow, rating: Rating.Again | Rating.Hard | Rating.Go
   log.push({ card: c, prev, rid });
 }
 
-// ---------------------------------------------------------------- Arcade
-// An endless stream of Lichess puzzles that never touches the cards: from your openings, near your
-// Arcade rating. It has its own rating, and a puzzle you miss comes back until you get it right.
-// The memory lives in the `settings` table (key "arcade"), so it is in every backup.
-const ARC_KEY = 'arcade';
-/** where the memory lived before backup format 2: outside IndexedDB, and so outside the backup */
-const ARC_LEGACY = 'ply-arcade-v1';
-type ArcMem = ArcadeMemory;
-const emptyArc = (): ArcMem => ({ miss: {}, recent: [] });
-let arcMem: ArcMem = emptyArc();
-async function loadArcade() {
-  const row = await db.settings.get(ARC_KEY);
-  if (row?.value) { arcMem = { ...emptyArc(), ...(row.value as Partial<ArcMem>) }; return; }
-  arcMem = emptyArc();
-  let legacy: string | null = null;
-  try { legacy = localStorage.getItem(ARC_LEGACY); } catch { /* private mode */ }
-  if (!legacy) return;
-  try { arcMem = { ...emptyArc(), ...JSON.parse(legacy) }; } catch { return; }
-  await db.settings.put({ key: ARC_KEY, value: arcMem });
-  try { localStorage.removeItem(ARC_LEGACY); } catch { /* private mode */ }
-}
-function arcLoad(): ArcMem { return structuredClone(arcMem); }
-function arcSave(m: ArcMem) {
-  arcMem = { miss: Object.fromEntries(Object.entries(m.miss).slice(-200)), recent: m.recent.slice(-600) };
-  void db.settings.put({ key: ARC_KEY, value: structuredClone(arcMem) });
-}
-/** The stored Arcade memory (tests, backup checks). */
-export const arcadeMemory = (): ArcMem => structuredClone(arcMem);
-export interface ArcadeResult { clean: boolean; delta: number; rating: number; streak: number; /** it was a position you had missed before */ back: boolean; /** it will come back */ returns: boolean }
-export interface Arcade { next: () => Item[]; result: (it: Item, clean: boolean) => ArcadeResult }
-
-export function arcade(): Arcade {
-  const mem = arcLoad();
-  const recent = new Set(mem.recent);
-  let count = 0, streak = 0;
-  // what you missed last time comes back early in this sitting
-  for (const k of Object.keys(mem.miss)) if (k[0] !== 'z') delete mem.miss[k]; // from when the Arcade had more than puzzles
-  const later = Object.keys(mem.miss).slice(-10).map((key, i) => ({ key, at: 2 + i * 3 }));
-  const pick = <T>(a: T[]): T | undefined => a[Math.floor(Math.random() * a.length)];
-
-  const fam: Record<Side, Set<string>> = { w: new Set(), b: new Set() };
-  for (const side of ['w', 'b'] as Side[]) for (const e of L[side]?.pos.keys() ?? []) { const o = D?.tree[e]?.o; if (o !== undefined) fam[side].add(D!.openings[o].family); }
-  const own = (D?.puzzles ?? []).filter((p) => p.families.some((id) => fam[p.fen.split(' ')[1] === 'w' ? 'b' : 'w'].has(D!.openings[id]?.family)));
-  const puzzles = own.length > 400 ? own : D?.puzzles ?? [];
-
-  const bare = (it: Item, key: string, level: number): Item => ({ ...it, card: undefined, intro: undefined, today: undefined, arcade: { key, level } });
-  /** the puzzle behind a key ("z:<id>"); keys left from before (traps, mistakes, book moves) are dropped */
-  function make(key: string): Item | null {
-    const p = key[0] === 'z' ? puzzleById.get(key.slice(2)) : undefined;
-    return p ? bare(puzzleItem(p), key, p.rating) : null;
-  }
-  const fresh = (keys: string[]) => { const f = keys.filter((k) => !recent.has(k)); return pick(f.length ? f : keys); };
-  /** a puzzle near your arcade rating, widening until there is a choice */
-  function draw(): string | undefined {
-    for (const w of [90, 180, 360, 4000]) {
-      const c = puzzles.filter((p) => Math.abs(p.rating - app.arcadeRating) <= w && !recent.has('z:' + p.id));
-      if (c.length >= 8 || w === 4000) return c.length ? 'z:' + pick(c)!.id : fresh(puzzles.map((p) => 'z:' + p.id));
-    }
-  }
-  return {
-    next() {
-      const out: Item[] = [];
-      for (let n = 0; n < 3; n++) {
-        // at most one returning position in three, so new ones keep coming
-        const due = out.some((o) => o.arcade!.back) ? -1 : later.findIndex((l) => l.at <= count + out.length);
-        let key: string | undefined, back = false;
-        if (due >= 0) { key = later.splice(due, 1)[0].key; back = true; }
-        else key = draw();
-        const it = key ? make(key) : null;
-        if (!it) { if (back) delete mem.miss[key!]; continue; }
-        it.arcade!.back = back;
-        recent.add(key!); mem.recent.push(key!);
-        out.push(it);
-      }
-      arcSave(mem);
-      return out;
-    },
-    result(it, clean) {
-      const a = it.arcade!;
-      count++;
-      let delta = 0;
-      // a position that came back is practice: it no longer moves the rating
-      if (!a.back) {
-        const expected = 1 / (1 + 10 ** ((a.level - app.arcadeRating) / 400));
-        delta = Math.round((app.arcadeSolved + app.arcadeMissed < 30 ? 32 : 16) * ((clean ? 1 : 0) - expected));
-        delta = clean ? Math.max(1, delta) : Math.min(-1, delta);
-        app.arcadeRating = Math.max(100, app.arcadeRating + delta);
-      }
-      streak = clean ? streak + 1 : 0;
-      if (clean) app.arcadeSolved++; else app.arcadeMissed++;
-      app.arcadeBest = Math.max(app.arcadeBest, streak);
-      let returns = false;
-      if (!clean) {
-        mem.miss[a.key] = 1;
-        later.push({ key: a.key, at: count + 7 });
-        returns = true;
-      } else if (a.back) {
-        const left = (mem.miss[a.key] ?? 1) - 1;
-        if (left > 0) { mem.miss[a.key] = left; later.push({ key: a.key, at: count + 10 }); returns = true; }
-        else delete mem.miss[a.key];
-      }
-      save();
-      arcSave(mem);
-      return { clean, delta, rating: app.arcadeRating, streak, back: !!a.back, returns };
-    }
-  };
-}
-
 /** Apply one finished item to the schedule. Drill never gets here. */
 export async function applyOutcome(o: Outcome, mode: Mode): Promise<Applied> {
   const now = new Date();
@@ -1071,45 +830,35 @@ export async function applyOutcome(o: Outcome, mode: Mode): Promise<Applied> {
   const log: { card: CardRow; prev: CardRow | null; rid: number }[] = [];
   let shown = Rating.Good as number;
   let due: number | null = null;
-  if (it.card) {
-    // single card: any wrong move gives Again; time is the average per move
-    const rs = Object.values(o.results);
-    const r = rate({ wrong: rs.some((x) => x.wrong), hinted: rs.some((x) => x.hinted), playable: false, times: rs.map((x) => x.ms) }, app.hardSeconds);
-    let c = cards.get(it.card);
-    if (!c && it.intro) c = introCard(it, now);
-    if (c) { await review(c, r, rs.reduce((s, x) => s + x.ms, 0), mode, now, log); shown = r; due = c.due; }
-  } else {
-    let worst = 0;
-    for (const [k, a] of Object.entries(it.asks)) {
-      const res = o.results[+k];
-      if (!res || !a.card) continue;
-      let c = cards.get(a.card);
-      if (a.intro) {
-        // a new move enters learning step 1
-        if (!c) c = newCardRow(it, a.card, 'move', res.epd, res.uci, now);
-        await review(c, Rating.Again, res.ms, mode, now, log);
-        due = c.due; shown = 0;
-        continue;
-      }
-      if (!c) continue;
-      const tags = { implicit: !a.graded, seg: it.seg, played: res.wrong ? res.tried : undefined, sibling: res.sibling, sib: res.wrong && siblingRecent(it.side, res.epd, c.move, now) };
-      if (res.wrong) { await review(c, Rating.Again, res.ms, mode, now, log, tags); worst = Math.max(worst, 3); due = c.due; continue; }
-      const r = rate({ wrong: false, hinted: res.hinted, playable: res.playable, times: [res.ms] }, app.hardSeconds);
-      if (!a.graded) {
-        // a move that was not due, played right on the way: it counts too (srs/credit.ts)
-        const t0 = today0();
-        if (earnsCredit(revive(c.fsrs), reviewsToday.some((x) => x.cardId === c!.id && x.at >= t0))) await review(c, r, res.ms, mode, now, log, tags);
-        continue;
-      }
-      await review(c, r, res.ms, mode, now, log, tags);
-      const sev = r === Rating.Hard ? 2 : 1;
-      if (sev > worst || due === null) due = c.due;
-      worst = Math.max(worst, sev);
+  let worst = 0;
+  for (const [k, a] of Object.entries(it.asks)) {
+    const res = o.results[+k];
+    if (!res || !a.card) continue;
+    let c = cards.get(a.card);
+    if (a.intro) {
+      // a new move enters learning step 1
+      if (!c) c = newCardRow(it, a.card, res.epd, res.uci, now);
+      await review(c, Rating.Again, res.ms, mode, now, log);
+      due = c.due; shown = 0;
+      continue;
     }
-    if (shown !== 0) shown = worst === 3 ? Rating.Again : worst === 2 ? Rating.Hard : Rating.Good;
+    if (!c) continue;
+    const tags = { implicit: !a.graded, seg: it.seg, played: res.wrong ? res.tried : undefined, sibling: res.sibling, sib: res.wrong && siblingRecent(it.side, res.epd, c.move, now) };
+    if (res.wrong) { await review(c, Rating.Again, res.ms, mode, now, log, tags); worst = Math.max(worst, 3); due = c.due; continue; }
+    const r = rate({ wrong: false, hinted: res.hinted, playable: res.playable, times: [res.ms] }, app.hardSeconds);
+    if (!a.graded) {
+      // a move that was not due, played right on the way: it counts too (srs/credit.ts)
+      const t0 = today0();
+      if (earnsCredit(revive(c.fsrs), reviewsToday.some((x) => x.cardId === c!.id && x.at >= t0))) await review(c, r, res.ms, mode, now, log, tags);
+      continue;
+    }
+    await review(c, r, res.ms, mode, now, log, tags);
+    const sev = r === Rating.Hard ? 2 : 1;
+    if (sev > worst || due === null) due = c.due;
+    worst = Math.max(worst, sev);
   }
+  if (shown !== 0) shown = worst === 3 ? Rating.Again : worst === 2 ? Rating.Hard : Rating.Good;
   newMoveSpecs = newMoveSpecs.filter((s) => !cards.has(s.id));
-  newTrapSpecs = newTrapSpecs.filter((s) => !cards.has(s.id));
   bump();
   return {
     rating: shown, due,
@@ -1146,16 +895,6 @@ function siblingRecent(side: Side, epd: string, move: string, now: Date): boolea
 
 function regenerateCandidates() {
   newMoveSpecs = [...(L.w?.cards.values() ?? []), ...(L.b?.cards.values() ?? [])].filter((s) => !cards.has(s.id));
-  newTrapSpecs = trapCandidates().filter((t) => !cards.has(t.id));
-}
-
-function introCard(it: Item, now: Date): CardRow | undefined {
-  if (!it.intro || !it.card) return;
-  const t = trapById.get(it.intro.ref);
-  if (!t) return;
-  const c = newCardRow(it, it.card, t.kind, t.epd, it.moves[0], now);
-  Object.assign(c, { answer: it.moves.filter((_, i) => i % 2 === 0), line: it.moves, bait: t.bait, refute: t.refute, ref: t.id, opening: t.o, source: it.source });
-  return c;
 }
 
 /** Drill summary: Mark missed as Again (existing cards only). */
@@ -1376,7 +1115,7 @@ export async function resetAllProgress(after?: number) {
     if (after) await db.meta.put({ key: 'floor', value: after });
   });
   floor = after ?? 0;
-  cards.clear(); rep.clear(); book.clear(); reviewsToday = []; arcMem = emptyArc();
+  cards.clear(); rep.clear(); book.clear(); reviewsToday = [];
   savedApp = { value: {}, stamps: {} };
 }
 
@@ -1390,7 +1129,6 @@ export async function applyRemote(changed: Set<string>) {
       replaceSettings(row.value as Partial<Settings>);
     }
     setWeights(app.fsrsWeights);
-    await loadArcade();
   }
   if (changed.has('repertoire')) { rep.clear(); for (const r of await db.repertoire.toArray()) rep.set(rk(r.side, r.epd), r); }
   if (changed.has('book')) { book.clear(); for (const b of await db.book.toArray()) book.set(rk(b.side, b.epd), b); }

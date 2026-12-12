@@ -40,7 +40,7 @@ const TREE = treeFrom([
   [80, 'Nf3 d5 d4'],
   [10, 'b4 e5'] // under 50 games
 ]);
-const ctx = makeCtx(TREE, [], []);
+const ctx = makeCtx(TREE, []);
 const none: Mine = () => undefined;
 
 describe('chess helpers', () => {
@@ -115,20 +115,12 @@ describe('line generation', () => {
 
   it('merges transpositions into one card and remembers the other order', () => {
     const t = treeFrom([[500, 'Nf3 Nf6 g3 g6'], [400, 'g3 Nf6 Nf3 g6']]);
-    const c = makeCtx(t, [], []);
+    const c = makeCtx(t, []);
     const L = generate(c, none, { side: 'b', depth: 3, replyPct: 0.03 });
     const e = epdAfter(['g1f3', 'g8f6', 'g2g3']);
     const ids = [...L.cards.values()].filter((x) => x.epd === e);
     expect(ids.length).toBe(1);
     expect(otherOrders(L, e).length).toBe(1);
-  });
-
-  it('forces the punish answer where a trap starts', () => {
-    const e = epdAfter(['e2e4', 'e7e5', 'g1f3', 'd7d6']);
-    const c = makeCtx(TREE, [], [{ id: 't', kind: 'punish', epd: e, side: 'w', answer: ['f1c4'], line: ['f1c4'], loss: 20, freq: 0.1, o: 0 }]);
-    const L = generate(c, none, { side: 'w', depth: 3, replyPct: 0.03 });
-    expect(L.cards.has(moveId('w', e, 'f1c4'))).toBe(true);
-    expect(L.cards.has(moveId('w', e, 'd2d4'))).toBe(false);
   });
 
   it('line probability is the product of reply frequencies', () => {
@@ -146,7 +138,7 @@ describe('line generation', () => {
 
   it('a line that runs out of reliable replies counts as covered', () => {
     const t = treeFrom([[40, 'e4 e5 Nf3 Nc6'], [30, 'e4 e5 Nf3 d6'], [20, 'e4 e5 Nf3 Nf6']]);
-    const c = makeCtx(t, [], []);
+    const c = makeCtx(t, []);
     // after 2.Nf3 every reply has < 50 games: the line ends there, nothing is lost
     expect(coverage(c, none, { side: 'w', depth: 5, replyPct: 0.03, minGames: 50 })).toBeCloseTo(1, 5);
   });
@@ -154,7 +146,7 @@ describe('line generation', () => {
 
 function card(over: Partial<CardRow> & { id: string }): CardRow {
   return {
-    type: 'move', side: 'w', epd: START_EPD, move: 'e2e4', answer: [], line: [], label: '', fsrs: { ...createEmptyCard(new Date(0)), state: State.Review, scheduled_days: 5 },
+    type: 'move', side: 'w', epd: START_EPD, move: 'e2e4', label: '', fsrs: { ...createEmptyCard(new Date(0)), state: State.Review, scheduled_days: 5 },
     due: 0, suspended: 0, created: 0, lapses: 0, ...over
   };
 }
@@ -164,8 +156,8 @@ describe('queue', () => {
   const specs = [...L.cards.values()];
   const asCard = (i: number, extra: Partial<CardRow> = {}) => card({ id: specs[i].id, epd: specs[i].epd, move: specs[i].move, ...extra });
   const base = (over: Partial<QueueInput>): QueueInput => ({
-    now: 1000, cards: [], lines: { w: L }, newMoves: [], newTraps: [], limits: { newMoves: 10, newTraps: 5, maxReviews: 150 },
-    done: { newMoves: 0, newTraps: 0, reviews: 0 }, retrievability: () => 0.5, ...over
+    now: 1000, cards: [], lines: { w: L }, newMoves: [], limits: { newMoves: 10, maxReviews: 150 },
+    done: { newMoves: 0, reviews: 0 }, retrievability: () => 0.5, ...over
   });
 
   it('groups due cards on one path into one line, ending at the deepest', () => {
@@ -181,7 +173,7 @@ describe('queue', () => {
 
   it('takes the move order through the most due cards, then the most nearly due ones', () => {
     const t = treeFrom([[500, 'Nf3 Nf6 g3 g6'], [400, 'g3 Nf6 Nf3 g6']]);
-    const B = generate(makeCtx(t, [], []), none, { side: 'b', depth: 3, replyPct: 0.03 });
+    const B = generate(makeCtx(t, []), none, { side: 'b', depth: 3, replyPct: 0.03 });
     const at = (ms: string[]) => [...B.cards.values()].find((x) => x.epd === epdAfter(ms))!;
     const deep = at(['g1f3', 'g8f6', 'g2g3']), viaNf3 = at(['g1f3']), viaG3 = at(['g2g3']);
     const as = (s: typeof deep) => card({ id: s.id, side: 'b', epd: s.epd, move: s.move });
@@ -216,40 +208,30 @@ describe('queue', () => {
     expect(withTwins(both, { w: T }, new Set([c4, b5])).length).toBe(both.length);
   });
 
-  it('orders lines, traps, then new moves and new traps; puzzles and mistakes are never scheduled', () => {
-    const items = buildQueue(base({
-      cards: [
-        card({ id: 'k1', type: 'mistake' }), asCard(0), card({ id: 'p1', type: 'punish' }), card({ id: 'z1', type: 'puzzle' }),
-        card({ id: 'k2', type: 'mistake', fsrs: createEmptyCard(new Date(0)), created: 5 })
-      ],
-      newMoves: [specs[1]], newTraps: [{ id: 'p', type: 'punish', score: 9 }, { id: 'd', type: 'danger', score: 1 }]
-    }));
-    expect(items.map((i) => i.kind === 'card' ? i.card.id : i.kind === 'newtrap' ? i.spec.id : i.kind)).toEqual(['line', 'p1', 'new', 'p', 'd']);
+  it('orders due lines first, then new moves', () => {
+    const items = buildQueue(base({ cards: [asCard(0)], newMoves: [specs[1]] }));
+    expect(items.map((i) => i.kind)).toEqual(['line', 'new']);
   });
 
-  it('respects every limit', () => {
-    const many = specs.map((s) => s);
-    const items = buildQueue(base({
-      newMoves: many, newTraps: Array.from({ length: 9 }, (_, i) => ({ id: 't' + i, type: 'punish' as const, score: i })),
-      limits: { newMoves: 2, newTraps: 3, maxReviews: 150 }, done: { newMoves: 1, newTraps: 0, reviews: 0 }
-    }));
+  it('respects the new-move limit', () => {
+    const items = buildQueue(base({ newMoves: specs, limits: { newMoves: 2, maxReviews: 150 }, done: { newMoves: 1, reviews: 0 } }));
     expect(items.filter((i) => i.kind === 'new').length).toBe(1);
-    expect(items.filter((i) => i.kind === 'newtrap').length).toBe(3);
   });
 
   it('caps reviews at the limit, lowest retrievability first', () => {
-    const cards = Array.from({ length: 5 }, (_, i) => card({ id: 'p' + i, type: 'punish', lapses: i }));
-    const items = buildQueue(base({ cards, limits: { newMoves: 0, newTraps: 0, maxReviews: 20 }, done: { newMoves: 0, newTraps: 0, reviews: 18 }, retrievability: (c) => -c.lapses }));
-    expect(items.map((i) => (i.kind === 'card' ? i.card.id : ''))).toEqual(['p4', 'p3']);
+    const cards = specs.slice(0, 5).map((_, i) => asCard(i, { lapses: i }));
+    const items = buildQueue(base({ cards, limits: { newMoves: 0, maxReviews: 20 }, done: { newMoves: 0, reviews: 18 }, retrievability: (c) => -c.lapses }));
+    const due = items.flatMap((i) => (i.kind === 'line' ? i.due : []));
+    expect(due.sort()).toEqual([specs[3].id, specs[4].id].sort());
   });
 
   it('ignores suspended and not-yet-due cards', () => {
-    const items = buildQueue(base({ cards: [card({ id: 'a', type: 'punish', suspended: 1 }), card({ id: 'b', type: 'punish', due: 5000 })] }));
+    const items = buildQueue(base({ cards: [asCard(0, { suspended: 1 }), asCard(1, { due: 5000 })] }));
     expect(items.length).toBe(0);
   });
 
   it('new moves come highest probability first', () => {
-    const items = buildQueue(base({ newMoves: [...specs].reverse(), limits: { newMoves: 2, newTraps: 0, maxReviews: 150 } }));
+    const items = buildQueue(base({ newMoves: [...specs].reverse(), limits: { newMoves: 2, maxReviews: 150 } }));
     const probs = items.map((i) => (i.kind === 'new' ? i.spec.prob : 0));
     expect(probs[0]).toBe(1);
     expect(probs[0]).toBeGreaterThanOrEqual(probs[1]);
@@ -258,7 +240,7 @@ describe('queue', () => {
   it('gives half of the new moves to the focus opening, the rest by probability', () => {
     const order = [...specs].sort((a, b) => b.prob - a.prob || a.ply - b.ply);
     const focus = order.slice(-3);
-    const items = buildQueue(base({ newMoves: specs, focus, limits: { newMoves: 4, newTraps: 0, maxReviews: 150 } }));
+    const items = buildQueue(base({ newMoves: specs, focus, limits: { newMoves: 4, maxReviews: 150 } }));
     const ids = items.map((i) => (i.kind === 'new' ? i.spec.id : ''));
     expect(ids.length).toBe(4);
     expect(ids).toContain(focus[0].id);
@@ -268,17 +250,17 @@ describe('queue', () => {
     expect(ids).toContain(order[1].id);
     // a focus opening with nothing left to learn leaves every place to probability
     const rest = order.slice(0, -3);
-    const none = buildQueue(base({ newMoves: rest, focus, limits: { newMoves: 4, newTraps: 0, maxReviews: 150 } }));
+    const none = buildQueue(base({ newMoves: rest, focus, limits: { newMoves: 4, maxReviews: 150 } }));
     expect(none.map((i) => (i.kind === 'new' ? i.spec.id : ''))).toEqual(rest.slice(0, 4).map((s) => s.id));
   });
 
   it('with openings set as learning, every new move comes from them, in their teaching order', () => {
     const order = [...specs].sort((a, b) => b.prob - a.prob || a.ply - b.ply);
     const focus = order.slice(-3).reverse();
-    const items = buildQueue(base({ newMoves: specs, focus, focusOnly: true, limits: { newMoves: 4, newTraps: 0, maxReviews: 150 } }));
+    const items = buildQueue(base({ newMoves: specs, focus, focusOnly: true, limits: { newMoves: 4, maxReviews: 150 } }));
     expect(items.map((i) => (i.kind === 'new' ? i.spec.id : ''))).toEqual(focus.map((s) => s.id));
     // all learned: no new moves until the next opening is picked
-    expect(buildQueue(base({ newMoves: order.slice(0, -3), focus, focusOnly: true, limits: { newMoves: 4, newTraps: 0, maxReviews: 150 } })).length).toBe(0);
+    expect(buildQueue(base({ newMoves: order.slice(0, -3), focus, focusOnly: true, limits: { newMoves: 4, maxReviews: 150 } })).length).toBe(0);
   });
 
   it('rolls the day over at the set hour', () => {

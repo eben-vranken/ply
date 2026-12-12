@@ -1,29 +1,35 @@
 // Backup export / import (docs/backup-format.md). One JSON file with every
 // user table; the baked opening data is left out and re-downloaded.
-import { db, BACKUP_VERSION, LEGACY_MODES, type CardRow, type ReviewRow, type RepRow, type GameRow, type SettingRow, type BookRow } from './db';
+import { db, BACKUP_VERSION, LEGACY_MODES, type CardRow, type ReviewRow, type RepRow, type SettingRow, type BookRow } from './db';
 
 export interface Backup {
   app: 'ply';
   schemaVersion: number;
   exportedAt: string;
   dataVersion?: string;
-  /** `book` from format 3 on; older files have none */
-  tables: { settings: SettingRow[]; repertoire: RepRow[]; cards: CardRow[]; reviews: ReviewRow[]; games: GameRow[]; book?: BookRow[] };
+  /** `book` from format 3 on; older files have none. Files before format 5 also hold `games`, which is ignored */
+  tables: { settings: SettingRow[]; repertoire: RepRow[]; cards: CardRow[]; reviews: ReviewRow[]; book?: BookRow[] };
 }
 
 export async function makeBackup(): Promise<Backup> {
-  const [settings, repertoire, cards, reviews, games, book, manifest] = await Promise.all([
-    db.settings.toArray(), db.repertoire.toArray(), db.cards.toArray(), db.reviews.toArray(), db.games.toArray(), db.book.toArray(), db.data.get('manifest.json')
+  const [settings, repertoire, cards, reviews, book, manifest] = await Promise.all([
+    db.settings.toArray(), db.repertoire.toArray(), db.cards.toArray(), db.reviews.toArray(), db.book.toArray(), db.data.get('manifest.json')
   ]);
-  return { app: 'ply', schemaVersion: BACKUP_VERSION, exportedAt: new Date().toISOString(), dataVersion: manifest?.version, tables: { settings, repertoire, cards, reviews, games, book } };
+  return { app: 'ply', schemaVersion: BACKUP_VERSION, exportedAt: new Date().toISOString(), dataVersion: manifest?.version, tables: { settings, repertoire, cards, reviews, book } };
 }
 
 export function parseBackup(text: string): Backup {
   const j = JSON.parse(text) as Backup;
   if (j?.app !== 'ply' || typeof j.schemaVersion !== 'number' || !j.tables) throw new Error("That file isn't a Ply backup");
   if (j.schemaVersion > BACKUP_VERSION) throw new Error('This backup is from a newer version of Ply');
-  for (const k of ['settings', 'repertoire', 'cards', 'reviews', 'games'] as const) if (!Array.isArray(j.tables[k])) throw new Error(`Backup is missing the ${k} table`);
+  for (const k of ['settings', 'repertoire', 'cards', 'reviews'] as const) if (!Array.isArray(j.tables[k])) throw new Error(`Backup is missing the ${k} table`);
   if (!Array.isArray(j.tables.book)) j.tables.book = [];
+  // openings only (format 5): an older file's games, trap and puzzle cards and Arcade memory stay behind
+  delete (j.tables as { games?: unknown }).games;
+  j.tables.cards = j.tables.cards.filter((c) => ((c.type as string | undefined) ?? 'move') === 'move');
+  const kept = new Set(j.tables.cards.map((c) => c.id));
+  j.tables.reviews = j.tables.reviews.filter((r) => kept.has(r.cardId));
+  j.tables.settings = j.tables.settings.filter((r) => r.key !== 'arcade');
   // JSON turns dates into strings; FSRS wants Dates back
   for (const c of j.tables.cards) {
     c.fsrs.due = new Date(c.fsrs.due);
@@ -41,8 +47,8 @@ export function parseBackup(text: string): Backup {
  * progress from your other devices.
  */
 export async function restoreBackup(b: Backup) {
-  await db.transaction('rw', [db.settings, db.repertoire, db.cards, db.reviews, db.games, db.book, db.tomb, db.meta], async () => {
-    await Promise.all([db.settings.clear(), db.repertoire.clear(), db.cards.clear(), db.reviews.clear(), db.games.clear(), db.book.clear(), db.tomb.clear(), db.meta.delete('sync')]);
+  await db.transaction('rw', [db.settings, db.repertoire, db.cards, db.reviews, db.book, db.tomb, db.meta], async () => {
+    await Promise.all([db.settings.clear(), db.repertoire.clear(), db.cards.clear(), db.reviews.clear(), db.book.clear(), db.tomb.clear(), db.meta.delete('sync')]);
     // reviews get new local ids; their key is card + time
     for (const r of b.tables.reviews) delete r.id;
     await db.book.bulkPut(b.tables.book ?? []);
@@ -50,7 +56,6 @@ export async function restoreBackup(b: Backup) {
     await db.repertoire.bulkPut(b.tables.repertoire);
     await db.cards.bulkPut(b.tables.cards);
     await db.reviews.bulkPut(b.tables.reviews);
-    await db.games.bulkPut(b.tables.games);
   });
 }
 

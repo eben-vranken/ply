@@ -8,7 +8,7 @@
   import { levelOf } from '../lib/game';
 
   const NAMES = ['New', 'Learning', 'Young', 'Mature'];
-  const TNAMES: Record<string, string> = { move: 'Move', punish: 'Punish', danger: 'Danger', puzzle: 'Puzzle', mistake: 'Mistake' };
+  const TNAMES: Record<string, string> = { move: 'Move' };
   let S = $state<StatsData | null>(null);
   $effect(() => { void model.rev; void loadStats(allCards().values(), app.rollover).then((s) => (S = s)); });
   const ops = $derived(summaries());
@@ -18,13 +18,6 @@
   const fmax = $derived(S ? Math.max(1, ...S.forecast) : 1);
   const weeks = $derived(S ? Array.from({ length: 53 }, (_, w) => S!.history.slice(w * 7, w * 7 + 7)) : []);
   const heat = (n: number) => (n === 0 ? 0 : n < 15 ? 1 : n < 35 ? 2 : n < 60 ? 3 : 4);
-  const g = $derived(S?.games);
-  const gx = (i: number) => 14 + (g && g.months.length > 1 ? (i / (g.months.length - 1)) * 300 : 150);
-  const gy = (v: number) => 56 - Math.max(-1.5, Math.min(1.5, v)) * 30;
-  const rr = $derived.by(() => { const v = (g?.rating ?? []).filter((x): x is number => x !== null); return v.length ? [Math.min(...v) - 20, Math.max(...v) + 20] : [0, 1]; });
-  const ry = (v: number) => 90 - ((v - rr[0]) / (rr[1] - rr[0] || 1)) * 80;
-  const linePath = (v: (number | null)[], y: (n: number) => number) => v.map((n, i) => (n === null ? '' : `${i ? 'L' : 'M'}${gx(i)} ${y(n)}`)).join(' ');
-  const fmt = (x: number | undefined) => (x === undefined ? '—' : (x >= 0 ? '+' : '−') + Math.abs(x).toFixed(1));
   const target = $derived(app.retention);
   const lvl = $derived(levelOf(app.xp));
   // trophies come straight from what you have done: nothing is stored for them
@@ -41,9 +34,6 @@
       t('flame', 'One week', '7 day streak', longest, 7),
       t('flame', 'One month', '30 day streak', longest, 30),
       t('flame', 'Hundred days', '100 day streak', longest, 100),
-      t('sword', 'Sharp', 'Arcade rating 1200', app.arcadeRating, 1200),
-      t('sword', 'Tactician', 'Arcade rating 1500', app.arcadeRating, 1500),
-      t('star', 'On a roll', '10 in a row in Arcade', app.arcadeBest, 10),
       t('star', 'Knighted', 'Reach level 5', lvl.level, 5),
       t('star', 'Royalty', 'Reach level 17', lvl.level, 17)
     ];
@@ -186,30 +176,6 @@
     </section>
     </div>
 
-    <div class="pane grp">
-    <div class="sect"><h2 class="t-head">Your games</h2><span class="t-small">eval out of the opening, your view</span></div>
-    <section class="card">
-      {#if g && g.months.length}
-        <svg viewBox="0 0 328 112" class="gchart" role="img" aria-label="Average eval after move 10 and 15 by month, with rapid rating">
-          <line x1="14" x2="314" y1={gy(0)} y2={gy(0)} stroke="var(--line)" stroke-dasharray="3 4" />
-          <path d={linePath(g.rating, ry)} fill="none" stroke="var(--line)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" />
-          <path d={linePath(g.m15, gy)} fill="none" stroke="var(--birch-3)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
-          <path d={linePath(g.m10, gy)} fill="none" stroke="var(--cobalt)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
-          {#each g.months as m, i}
-            <circle cx={gx(i)} cy={gy(g.m10[i])} r="4" fill="var(--card)" stroke="var(--cobalt)" stroke-width="2.5" />
-            <text x={gx(i)} y="108" text-anchor="middle">{m}</text>
-          {/each}
-        </svg>
-        <div class="legend">
-          <span><i style="background:var(--cobalt)"></i>Move 10 <b>{fmt(g.m10.at(-1))}</b></span>
-          <span><i style="background:var(--birch-3)"></i>Move 15 <b>{fmt(g.m15.at(-1))}</b></span>
-          <span><i style="background:var(--line)"></i>Rapid <b>{g.rating.at(-1) ?? (app.rating || '—')}</b></span>
-        </div>
-      {:else}
-        <p class="t-small">{app.username || app.lichessUser ? 'Shows up once your games are analysed.' : 'Add your chess.com or Lichess username in Settings to chart your games.'}</p>
-      {/if}
-    </section>
-    </div>
     </div>
   {/if}
 </div>
@@ -301,9 +267,4 @@
   .wn { display: block; font-size: 17px; line-height: 1.15; }
   .wo { display: block; font-size: 12.5px; color: var(--ink-2); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 270px; }
 
-  .gchart { width: 100%; height: auto; display: block; margin-top: 4px; }
-  .gchart text { font-size: 10px; fill: var(--ink-3); font-family: var(--sans); font-weight: 600; }
-  .legend { display: flex; gap: 14px; font-size: 12.5px; color: var(--ink-2); margin-top: 10px; flex-wrap: wrap; }
-  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; }
-  .legend b { color: var(--ink); margin-left: 3px; }
 </style>

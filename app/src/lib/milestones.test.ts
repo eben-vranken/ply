@@ -6,7 +6,6 @@ import 'fake-indexeddb/auto';
 import { describe, it, expect, beforeAll } from 'vitest';
 import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { Chess } from 'chess.js';
 
 const dir = new URL('../../public/data/', import.meta.url);
 const path = (n: string) => fileURLToPath(new URL(n, dir));
@@ -29,7 +28,7 @@ let bootMs = 0;
 describe.runIf(real)(`shipped data, band ${BAND}`, () => {
   beforeAll(async () => {
     const { db } = await import('./db');
-    for (const name of ['openings.json', 'puzzles.json.gz', `tree-${BAND}.json.gz`, `traps-${BAND}.json.gz`]) {
+    for (const name of ['openings.json', `tree-${BAND}.json.gz`]) {
       const b = readFileSync(path(name));
       await db.data.put({ name, bytes: b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), sha256: manifest.files.find((f: { name: string }) => f.name === name).sha256, version: manifest.version });
     }
@@ -48,38 +47,10 @@ describe.runIf(real)(`shipped data, band ${BAND}`, () => {
   it('after 1.e4 e5 2.Nf3 Nc6 3.Bc4 the node is Italian Game (C50) with a default move for Black', () => {
     const e = chess.epdAfter(['e2e4', 'e7e5', 'g1f3', 'b8c6', 'f1c4']);
     expect(m.nameOf(e)).toEqual(['C50', 'Italian Game']);
+    console.log(`band ${BAND}: boot ${Math.round(bootMs)} ms`);
     const n = m.data()!.tree[e];
     expect(n.d).toBeTruthy();
     expect(n.m.some(([u]) => u === n.d)).toBe(true);
-  });
-
-  it('the starter repertoire gets ≥ 20 Punish cards and no Puzzle cards', () => {
-    const t = m.candidates().traps;
-    const punish = t.filter((x) => x.type === 'punish').length;
-    console.log(`band ${BAND}: ${punish} punish, ${t.filter((x) => x.type === 'danger').length} danger for the starter repertoire; boot ${Math.round(bootMs)} ms`);
-    expect(punish).toBeGreaterThanOrEqual(20);
-    expect(t.every((x) => x.type === 'punish' || x.type === 'danger')).toBe(true);
-  });
-
-  it('every trap and puzzle opens correctly from its position', () => {
-    const D = m.data()!;
-    for (const t of D.traps) {
-      // you are to move on the card, and every move of the answer (and of a danger's refutation) is legal
-      expect(chess.turnOf(t.epd)).toBe(t.side);
-      const c = new Chess(chess.fenOf(t.epd));
-      for (const u of t.kind === 'danger' ? [t.bait!, ...(t.refute ?? [])] : t.line) c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] });
-      if (t.kind === 'danger') { const d = new Chess(chess.fenOf(t.epd)); d.move({ from: t.answer[0].slice(0, 2), to: t.answer[0].slice(2, 4), promotion: t.answer[0][4] }); }
-    }
-    for (const p of D.puzzles.slice(0, 2000)) {
-      const c = new Chess(p.fen);
-      for (const u of p.moves) c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] });
-    }
-  });
-
-  it('Danger traps exist for the Explorer markers and carry a bait and refutation', () => {
-    const d = m.data()!.traps.filter((t) => t.kind === 'danger');
-    expect(d.length).toBeGreaterThan(0);
-    for (const t of d) { expect(t.bait).toBeTruthy(); expect(t.refute!.length).toBeGreaterThan(0); }
   });
 
   it('the starter repertoire generates lines with coverage per opening', () => {
@@ -107,13 +78,13 @@ describe.runIf(real)(`shipped data, band ${BAND}`, () => {
   it('the Today queue respects the limits on day one', () => {
     const q = m.todayCounts().queue;
     expect(q.filter((i) => i.kind === 'new').length).toBe(10);
-    expect(q.filter((i) => i.kind === 'newtrap').length).toBe(5);
+    expect(q.every((i) => i.kind === 'line' || i.kind === 'new')).toBe(true);
     expect(m.itemsFor(q).length).toBe(q.length);
   });
 
   it('the first chess.com rating switches the band at once', async () => {
     const { db } = await import('./db');
-    for (const name of [`tree-1400.json.gz`, `traps-1400.json.gz`]) {
+    for (const name of [`tree-1400.json.gz`]) {
       const b = readFileSync(path(name));
       await db.data.put({ name, bytes: b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), sha256: manifest.files.find((f: { name: string }) => f.name === name).sha256, version: manifest.version });
     }
@@ -131,7 +102,7 @@ describe.runIf(real)(`shipped data, band ${BAND}`, () => {
     const id = it.asks[idx].card!;
     const before = JSON.stringify(m.allCards().get(id)!.fsrs);
     const { db } = await import('./db');
-    for (const name of [`tree-1600.json.gz`, `traps-1600.json.gz`]) {
+    for (const name of [`tree-1600.json.gz`]) {
       const b = readFileSync(path(name));
       await db.data.put({ name, bytes: b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), sha256: manifest.files.find((f: { name: string }) => f.name === name).sha256, version: manifest.version });
     }
