@@ -36,19 +36,29 @@ Nothing is coded yet. Next step: pick the machine for the build.
 
 A full build streams one month of games (~31 GB per month, `lichess_db_standard_rated_<month>.pgn.zst`), 2–3 months for the pooled counts, plus the eval database (~22.5 GB, `lichess_db_eval.jsonl.zst`). After that comes a Stockfish pass over positions the eval database lacks: 10 single-threaded processes at depth 18, and now many more positions than before. Each stage is cached in `pipeline/cache/` and resumes. Peak memory was ~5 GB per the README; with pooled counts expect ~6–7 GB.
 
-Laptop (Arch Linux), measured 12 Dec 2026:
+Laptop (Arch Linux) and desktop (Windows 11), both measured 12 Dec 2026:
 
-| | Laptop |
-|---|---|
-| CPU | Intel i5-12500H, 16 threads |
-| RAM | 15 GB total, ~10 GB available |
-| Free disk | 87 GB |
-| Download from database.lichess.org | ~3.6 MB/s (72 MB in 20 s) |
-| Rust / Stockfish | cargo 1.98.1 / `~/.local/bin/stockfish` |
-| `pipeline/cache/` | almost empty (only `ideas.jsonl`): a full rebuild |
-| Estimate | ~2.5 h per month of games, ~1.7 h eval DB, 1–3 h Stockfish: **9–12 h**, overnight |
+| | Laptop | Desktop |
+|---|---|---|
+| CPU | Intel i5-12500H, 16 threads | AMD Ryzen 5 5600X, 6 cores / 12 threads; Stockfish 17 bench ~0.95 M nodes/s on one thread |
+| RAM | 15 GB total, ~10 GB available | 32 GB total, ~20 GB available |
+| Free disk | 87 GB | **17 GB** on C: (the only drive), of which `pipeline/cache/downloads` already holds 47 GB |
+| Download from database.lichess.org | ~3.6 MB/s (72 MB in 20 s) | ~3.9 MB/s (78 MB in 20 s) |
+| Rust / Stockfish | cargo 1.98.1 / `~/.local/bin/stockfish` | cargo 1.97.1 / Stockfish 17 at `pipeline/cache/sf17/stockfish/stockfish-windows-x86-64-avx2.exe` (not on PATH; the pipeline's default path) |
+| `pipeline/cache/` | almost empty (only `ideas.jsonl`): a full rebuild | the Nov 2026 build, reusable: see below |
+| Estimate | ~2.5 h per month of games, ~1.7 h eval DB, 1–3 h Stockfish: **9–12 h**, overnight | ~5 min for 2026-10 from disk, ~2.2 h per further month streamed, ~5 min eval DB from disk, ~0.3–1.5 h Stockfish: **~3 h** with one extra month, **~5–6 h** with two |
 
-The last build (Nov 2026) seems to have been made on the desktop: the README expects Stockfish at `cache/sf17/stockfish/stockfish-windows-x86-64-avx2.exe`. If the desktop still has its `pipeline/cache/` (`raw-<band>.json.gz`, `evals-db.jsonl`, `evals-sf.jsonl`), the existing per-band counts and evaluations are reusable. Only the pooled counts and the new positions' evaluations would be new, which makes the desktop much faster. Check that first.
+What the desktop's `pipeline/cache/` holds from the Nov 2026 build (data version `2026-10-c4c049b`):
+
+- `downloads/lichess_db_eval.jsonl.zst`: the whole eval database (22.5 GB). Scanning it from disk took 188 s in the last build, against ~1.7 h to download it on the laptop.
+- `downloads/lichess_db_standard_rated_2026-10.pgn.zst.part`: 26.8 of the month's 31.0 GB (86%, ~75M games). The pipeline reads it at ~86 MB/s, about 5 min, then says "input ended early" and uses what it read. Enough for one month of pooled counts without downloading anything.
+- `full/raw-<band>.json.gz` for all eight bands (1000–2400), already cut at 50 games: the band part of the fallback is reusable as is, and the README's cache rule skips bands already counted.
+- `full/evals-db.jsonl` and `evals-sf.jsonl`: 144,682 positions already evaluated, which only the new, deeper positions add to.
+- `full-backup-6bands/`, `samples/`, `test/`: older or test runs, ~430 MB together.
+
+Months 2026-09 (29.2 GB) and 2026-11 (30.9 GB) are not on disk and would be streamed at ~3.9 MB/s. There's no room to keep them (`--keep-downloads`) unless ~15 GB more is freed on C:, so stream them without keeping a copy. The pipeline resumes after a dropped stream, as it did 4 times in the last build. The Stockfish figure is a guess: the eval DB lacked only 17–72 positions in the earlier builds, and positions with ≥ 50 games across all ratings are mostly popular enough to be in it, so far fewer than "many more" should need Stockfish.
+
+**Recommendation: the desktop.** It has the 2026-10 games and the eval database on disk, and the per-band counts and evaluations from the last build, so only the pooled pass over new months is network-bound. That's about 3 h (one extra month) or 5–6 h (two) against 9–12 h on the laptop, with twice the RAM headroom for the ~6–7 GB peak. Its one constraint is disk. 17 GB free is enough if the extra months are streamed and not kept, and the outputs and cache grow by tens of MB. Free some space first anyway, so a full disk can't stop the run.
 
 ## Prompt for the desktop
 
