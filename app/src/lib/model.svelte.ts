@@ -43,6 +43,8 @@ const rk = (side: Side, epd: string) => side + '|' + epd;
 const bump = () => { model.rev++; };
 
 export const data = () => D;
+/** A position's node: the band's tree, else the deep data your lines loaded (Explore, the move editor). */
+export const treeNode = (epd: string) => tnode(epd);
 export const lines = () => L;
 export const allCards = () => cards;
 export const getCtx = () => ctx;

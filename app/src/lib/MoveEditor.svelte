@@ -1,18 +1,18 @@
 <script lang="ts">
   // Change your move at a position, or add a second one (a branch).
   // Every move is listed with frequency, W/D/L and eval at your band.
-  import { data, movesAt, repRow, setMoves, setNote, model } from './model.svelte';
+  import { data, treeNode, movesAt, repRow, setMoves, setNote, model } from './model.svelte';
   import { san, child, evalGlyph, evalText, type Side } from './chess';
   import Icon from './Icon.svelte';
 
   let { side, epd, onclose }: { side: Side; epd: string; onclose: () => void } = $props();
-  const node = $derived.by(() => { void model.rev; return data()?.tree[epd]; });
+  const node = $derived.by(() => { void model.rev; return treeNode(epd); });
   const mine = $derived.by(() => { void model.rev; return movesAt(side, epd); });
   let note = $state(repRow(side, epd)?.note ?? '');
   let busy = $state(false);
   const rows = $derived((node?.m ?? []).map(([u, g, w, d, b]) => {
     const t = w + d + b || 1;
-    const c = data()?.tree[child(epd, u)];
+    const c = treeNode(child(epd, u));
     return { u, san: san(epd, u), g, freq: node!.g ? g / node!.g : 0, w: (w / t) * 100, d: (d / t) * 100, b: (b / t) * 100, cp: c?.e ?? null };
   }));
   /** Make `u` your (first) move; with a branch, the other move stays as the second. */

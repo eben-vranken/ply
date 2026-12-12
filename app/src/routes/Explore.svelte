@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Chess } from 'chess.js';
   import { route, go, run, app } from '../lib/state.svelte';
-  import { model, data, movesAt, nameOf, stageAt, deviations, adoptPath, learnRound, subtreeNew, drillLine, getCtx } from '../lib/model.svelte';
+  import { model, data, treeNode, movesAt, nameOf, stageAt, deviations, adoptPath, learnRound, subtreeNew, drillLine, getCtx } from '../lib/model.svelte';
   import { epdAfter, epdOf, child, san, sans, turnOf, evalGlyph, evalText, fenOf, dests as destsOf, type Side } from '../lib/chess';
   import { replies } from '../lib/srs/lines';
   import type { Item } from '../lib/session';
@@ -56,13 +56,13 @@
     const last = path.length ? [path.at(-1)!.slice(0, 2), path.at(-1)!.slice(2, 4)] as [string, string] : null;
     return { fen: c.fen(), last, turn: turnOf(epd), check: c.inCheck(), dests: destsOf(c) };
   });
-  const node = $derived.by(() => { void model.rev; return data()?.tree[epd]; });
+  const node = $derived.by(() => { void model.rev; return treeNode(epd); });
   const name = $derived(nameOf(epd, path));
   const mine = $derived.by(() => { void model.rev; return pos.turn === side ? movesAt(side, epd) : []; });
   const ctx = getCtx();
   const rows = $derived((node?.m ?? []).map(([u, g, w, d, b]) => {
     const t = w + d + b || 1;
-    const c = data()?.tree[child(epd, u)];
+    const c = treeNode(child(epd, u));
     return { u, san: san(epd, u), g, freq: node!.g ? g / node!.g : 0, w: Math.round((w / t) * 100), d: Math.round((d / t) * 100), b: Math.round((b / t) * 100), cp: c?.e ?? null };
   }));
   const newBelow = $derived.by(() => { void model.rev; return subtreeNew(side, path).length; });
@@ -144,7 +144,7 @@
   }
   const lead = $derived.by(() => {
     if (!hover) return null;
-    const e = child(epd, hover.u), n = nameOf(e, [...path, hover.u]), node = data()?.tree[e];
+    const e = child(epd, hover.u), n = nameOf(e, [...path, hover.u]), node = treeNode(e);
     return { fen: fenOf(e), name: n[1], eco: n[0], games: node?.g ?? 0, san: san(epd, hover.u) };
   });
   const hoverShapes = $derived<DrawShape[]>(hover ? [{ orig: hover.u.slice(0, 2) as never, dest: hover.u.slice(2, 4) as never, brush: 'lead' }] : []);
