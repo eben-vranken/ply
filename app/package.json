@@ -16,7 +16,8 @@
     "optimizer": "cd ../optimizer && cargo build --release --target wasm32-unknown-unknown --lib && node -e \"require('fs').copyFileSync('target/wasm32-unknown-unknown/release/ply_optimizer.wasm','../app/public/fsrs/ply_optimizer.wasm')\"",
     "devices": "tsx scripts/devices.ts",
     "landing-data": "tsx scripts/landing-data.ts",
-    "log-check": "tsx scripts/log-check.ts"
+    "log-check": "tsx scripts/log-check.ts",
+    "line-depth": "tsx scripts/line-depth.ts"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.3.1",
