@@ -4,6 +4,7 @@
   // on a phone the night room is a short header and the form rises over it as a sheet.
   import { onMount, untrack } from 'svelte';
   import { route, go } from '../lib/state.svelte';
+  import Logo from '../lib/Logo.svelte';
   import { desk } from '../lib/desk.svelte';
   import Icon from '../lib/Icon.svelte';
   import Mascot from '../lib/Mascot.svelte';
@@ -47,7 +48,7 @@
   <aside class="night">
     <div class="sky" aria-hidden="true"><i class="blob b1"></i><i class="blob b2"></i><i class="checks"></i></div>
     <header class="bar">
-      <button class="back" onclick={() => go('/')} aria-label="Back to the Ply home page"><Icon name="back" size={20} /><span class="logo" aria-hidden="true"><i></i><i></i><i></i></span><span class="t-name">Ply</span></button>
+      <button class="back" onclick={() => go('/')} aria-label="Back to the Ply home page"><Icon name="back" size={20} /><Logo size={26} /><span class="t-name">Ply</span></button>
     </header>
 
     <div class="pitch">
@@ -93,10 +94,6 @@
   .back:hover { background: rgba(255, 255, 255, 0.07); }
   .back :global(svg) { transition: transform 300ms var(--spring); }
   .back:hover :global(svg) { transform: translateX(-3px); }
-  .logo { display: flex; flex-direction: column; gap: 3px; margin-left: 2px; }
-  .logo i { width: 20px; height: 4.5px; border-radius: 2px; background: var(--birch); }
-  .logo i:nth-child(2) { background: var(--birch-3); }
-  .logo i:nth-child(3) { background: var(--sun); }
 
   .pitch { display: flex; align-items: flex-end; gap: 12px; padding: 8px 4px 40px; }
   .birch { flex: none; animation: bob 3.4s ease-in-out infinite, pop 600ms var(--spring) both; }

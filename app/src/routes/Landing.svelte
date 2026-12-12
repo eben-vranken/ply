@@ -4,6 +4,7 @@
   // pages of their own (routes/Auth.svelte). Every number comes from src/landing/demo.ts.
   import { onMount } from 'svelte';
   import { go, app } from '../lib/state.svelte';
+  import Logo from '../lib/Logo.svelte';
   import { configured, cloud } from '../lib/cloud/cloud.svelte';
   import { desk } from '../lib/desk.svelte';
   import Icon from '../lib/Icon.svelte';
@@ -113,7 +114,7 @@
   <header class="top" class:scrolled>
     <div class="bar-in">
       <button class="mark" onclick={() => root?.scrollTo({ top: 0, behavior: desk.still ? 'auto' : 'smooth' })} aria-label="Ply, back to the top">
-        <span class="logo" aria-hidden="true"><i></i><i></i><i></i></span><span class="t-name">Ply</span>
+        <Logo size={28} /><span class="t-name">Ply</span>
       </button>
       <nav aria-label="On this page">
         <button onclick={() => to('how')}>How it works</button>
@@ -431,7 +432,7 @@
 
     <footer class="foot wrap">
       <div class="fbrand">
-        <span class="mark"><span class="logo" aria-hidden="true"><i></i><i></i><i></i></span><span class="t-name">Ply</span></span>
+        <span class="mark"><Logo size={28} /><span class="t-name">Ply</span></span>
         <p>Chess openings that stay learned. Free, private and offline.</p>
       </div>
       <div class="fcol"><b>Product</b><button onclick={() => to('how')}>How it works</button><button onclick={() => to('features')}>Features</button><button onclick={() => to('traps')}>Traps</button><button onclick={() => to('faq')}>FAQ</button></div>
@@ -475,12 +476,8 @@
   .bar-in > * { position: relative; }
   @keyframes drop { from { opacity: 0; transform: translateY(-16px); } }
   .mark { display: flex; align-items: center; gap: 9px; height: 44px; padding: 0 8px 0 4px; border-radius: 12px; font-size: 28px; }
-  .logo { display: flex; flex-direction: column; gap: 3px; }
-  .logo i { width: 22px; height: 5px; border-radius: 2px; background: var(--birch); transition: transform 400ms var(--spring); }
-  .logo i:nth-child(2) { background: var(--birch-3); transition-delay: 40ms; }
-  .logo i:nth-child(3) { background: var(--sun); transition-delay: 80ms; }
-  .mark:hover .logo i:nth-child(1) { transform: translateX(3px); }
-  .mark:hover .logo i:nth-child(3) { transform: translateX(-3px); }
+  /* the knight hops */
+  .mark:hover :global(.logo) { transform: translateY(-3px) rotate(-8deg); }
   .top nav { display: none; margin: 0 auto; gap: 2px; }
   .top nav button { position: relative; height: 40px; padding: 0 14px; font-size: 14.5px; font-weight: 600; color: var(--night-ink-2); transition: color 200ms; }
   .top nav button::after { content: ''; position: absolute; left: 14px; right: 14px; bottom: 6px; height: 2px; border-radius: 2px; background: var(--sun); transform: scaleX(0); transform-origin: left; transition: transform 300ms var(--ease); }

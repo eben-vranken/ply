@@ -3,6 +3,7 @@
   // what you would otherwise open Today for: the daily goal, the streak, the level and the sync status.
   // A 76 px rail of icons from 1024 px, the full sidebar from 1280 px.
   import { app, go } from './state.svelte';
+  import Logo from './Logo.svelte';
   import { model, allCards } from './model.svelte';
   import { loadStats, type StatsData } from './stats';
   import { levelOf, xpToday } from './game';
@@ -32,7 +33,7 @@
 </script>
 
 <aside class="sb" aria-label="Ply">
-  <button class="brand" onclick={() => go('/today')} aria-label="Ply: Today"><span class="logo" aria-hidden="true"><i></i><i></i><i></i></span><span class="t-name wm">Ply</span></button>
+  <button class="brand" onclick={() => go('/today')} aria-label="Ply: Today"><Logo size={30} /><span class="t-name wm">Ply</span></button>
 
   <button class="jump" onclick={() => (ui.palette = true)} aria-label="Jump to an opening, a screen or an action" title="Jump to… ({MOD}+K)">
     <Icon name="search" size={18} /><span class="lbl">Jump to…</span><kbd class="lbl">{MOD} K</kbd>
@@ -74,10 +75,6 @@
   .sb .lbl { display: none; }
   button { border-radius: 14px; transition: background 160ms, color 160ms; }
   .brand { display: flex; align-items: center; justify-content: center; gap: 10px; height: 48px; color: var(--night-ink); }
-  .logo { display: flex; flex-direction: column; gap: 3px; }
-  .logo i { width: 24px; height: 5.5px; border-radius: 2px; background: var(--birch); }
-  .logo i:nth-child(2) { background: var(--birch-3); }
-  .logo i:nth-child(3) { background: var(--sun); }
   .wm { display: none; font-size: 30px; line-height: 1; }
   .jump { display: flex; align-items: center; justify-content: center; gap: 10px; height: 44px; margin: 8px 0 10px; background: rgba(255, 255, 255, 0.07); color: var(--night-ink-2); font-size: 14.5px; }
   .jump:hover { background: rgba(255, 255, 255, 0.13); color: var(--night-ink); }
