@@ -76,10 +76,10 @@ interface TreeNode {
 Built with `--pooled-months` (`pipeline/README.md`): positions counted over every rating (no bullet) and several months, exactly, that carry each band's lines on past the band's own data. Same format as a tree (`Tree`, every node with `p: 1`). `manifest.json` maps each opening family (`Opening.family`) to its file in `deep`; `id` is a hash of the family name, stable across builds.
 
 What goes in, for every band and both colours, walking lines as the app generates them:
-- On the repertoire side's turn only its default move is followed: the band's where the band has the position, else the deep node's `d`. On the other side's turn, every reply with ≥ 3% and ≥ 50 games.
+- On the repertoire side's turn its default move is followed: the band's where the band has the position, else the deep node's `d`. In the first 3 moves (6 plies), in positions the band has, other moves with ≥ 10% and ≥ 50 games are followed too, for openings you chose over the default (1.d4 d5 2.Bf4 where the default is 2.c4). On the other side's turn, every reply with ≥ 3% and ≥ 50 games.
 - A position the band lacks is in the deep data if at least 50 games of every rating reach it.
 - A band position with fewer than 1,700 games (50 ÷ 3%: the band can't show every reply the app would teach) also has its deep node, for its replies.
-- A line you play off the default move has no deep data past that move.
+- A line you play off the default move later than that, or with a rarer move, has no deep data past that move.
 
 The app never lets deep data change what the band has (`app/src/lib/srs/lines.ts`): a position takes the band's node when there is one, your move there is the band's `d` (the deep node's only when the band has none), and opponent replies are the band's plus the deep node's. Deep files are fetched for the families where lines stop before your depth limit, stored with the other data, and fetched again when their `sha256` changes. `g` of a deep node is not comparable with a band node's.
 

@@ -142,6 +142,12 @@ struct Build {
     /// … and at least this many games (the app's minimum for a reply)
     #[arg(long, default_value_t = 50)]
     follow_min: u32,
+    /// Deep lines also follow your own moves other than the default with at least this share, % (0: the default only)
+    #[arg(long, default_value_t = 5.0)]
+    own_pct: f64,
+    /// … in the first this many plies only (later, the deep data would multiply)
+    #[arg(long, default_value_t = 10)]
+    own_plies: u32,
     /// Stockfish depth for deep positions the eval DB lacks (many, and only for line continuations)
     #[arg(long, default_value_t = 12)]
     deep_sf_depth: u32,
@@ -262,7 +268,7 @@ fn build(b: Build) -> Result<()> {
         evals::load_cache(&b.cache.join("evals-sf.jsonl"), &mut ev0)?;
         let band_ev: evals::Evals = band_raws.iter().flatten().filter_map(|n| ev0.get(&n.epd).map(|e| (n.epd.clone(), e.clone()))).collect();
         let pi: ahash::AHashMap<&str, &games::RawNode> = p.iter().map(|n| (n.epd.as_str(), n)).collect();
-        let f = pooled::Follow { trust: b.band_trust, min_pool: b.pooled_min, follow_pct: b.follow_pct / 100.0, follow_min: b.follow_min, root_pct: 0.01 };
+        let f = pooled::Follow { trust: b.band_trust, min_pool: b.pooled_min, follow_pct: b.follow_pct / 100.0, follow_min: b.follow_min, root_pct: 0.01, own_pct: b.own_pct / 100.0, own_plies: b.own_plies };
         for (i, r) in band_raws.iter().enumerate() {
             let before = deep.len();
             for white in [true, false] {

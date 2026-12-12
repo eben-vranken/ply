@@ -73,7 +73,9 @@ What shipped: deep files, one per opening family (`docs/DATA_CONTRACT.md`). The 
 | 1.d4 d5 2.Bf4, Black | 5 · 6–11 | 8–10 · 12–15 |
 | 1.e4 e5 2.Nf3 Nc6 3.Bc4, White | 5 · 7–11 | 8–9 · 13–20 |
 
-Limits: deep data follows the default move on your turn, so a line where you chose another move gets no deep data past it. Opening names stop where Lichess's list does; deep positions carry the nearest name.
+Follow-up the same day: from 1400 up the default after 1.d4 d5 is 2.c4, so a White Accelerated London (2.Bf4, your own choice) got no deep data. Deep lines now also follow your alternatives with ≥ 10% in the first 3 moves: White from 1.d4 d5 2.Bf4 went from median 5 · longest 8 to 9 · 15. Following alternatives everywhere was tried and is too big (2.4M positions, 84 MB; at every band position 77 MB; first 5 moves at 5%, 62 MB); this rule gives 703k positions, 30 MB in all, largest file 3.8 MB (Queen's Pawn Game).
+
+Limits: past the first 3 moves, deep data follows the default move on your turn, so a later choice of your own gets no deep data past it. Opening names stop where Lichess's list does; deep positions carry the nearest name.
 
 ## Prompt for the desktop
 

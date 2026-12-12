@@ -326,6 +326,12 @@ pub struct Follow {
     pub follow_min: u32,
     /// Share for the very first move (the app's root rule for Black)
     pub root_pct: f64,
+    /// On the repertoire side's turn in a position the band has, other moves with at least this share
+    /// (and `follow_min` games) lead on too, for lines where you chose a popular move over the default.
+    /// 0: the default only.
+    pub own_pct: f64,
+    /// … only in the first this many plies, where repertoire choices are made
+    pub own_plies: u32,
 }
 
 /// A deep position: pooled counts, the opening it belongs to, and the move the
@@ -370,7 +376,8 @@ fn teachable<'a>(n: &'a RawNode, pct: f64, min: u32) -> impl Iterator<Item = &'a
 /// games, also the pooled ones. A position the band lacks takes the pooled counts, if at least
 /// `min_pool` games of every rating reach it. Those pooled positions, and the pooled counts of
 /// thin band positions the walk passes, are the deep data. Lines you play off the default move
-/// get no deep data past that move.
+/// get no deep data past that move, unless it has at least `own_pct` of the games in a position
+/// the band has.
 pub fn deep_walk(
     band: &[RawNode],
     pooled: &AHashMap<&str, &RawNode>,
@@ -412,6 +419,17 @@ pub fn deep_walk(
                     }
                 }
                 next.push(d);
+            }
+            // popular alternatives you may have chosen instead, where the band has the position (choices
+            // are made early; past the band's data only the default leads on, or the data compounds)
+            if f.own_pct > 0.0 && b.is_some() && ply < f.own_plies {
+                for n in [b, deep].into_iter().flatten() {
+                    for u in teachable(n, f.own_pct, f.follow_min) {
+                        if !next.iter().any(|x| x == u) {
+                            next.push(u.to_string());
+                        }
+                    }
+                }
             }
         } else {
             let pct = if ply == 0 { f.root_pct } else { f.follow_pct };
@@ -561,7 +579,7 @@ mod tests {
     fn idx(p: &[RawNode]) -> AHashMap<&str, &RawNode> {
         p.iter().map(|n| (n.epd.as_str(), n)).collect()
     }
-    const F: Follow = Follow { trust: 1_700, min_pool: 50, follow_pct: 0.03, follow_min: 50, root_pct: 0.01 };
+    const F: Follow = Follow { trust: 1_700, min_pool: 50, follow_pct: 0.03, follow_min: 50, root_pct: 0.01, own_pct: 0.0, own_plies: 10 };
 
     fn walk(band: &[RawNode], pooled: &[RawNode], white: bool) -> AHashMap<String, Deep> {
         let mut out = AHashMap::new();
@@ -601,6 +619,31 @@ mod tests {
         // every deep node is marked pooled; band positions with ≥ trust games aren't deep
         assert!(w.values().all(|d| d.node.pooled));
         assert!(!w.contains_key(&e("e4")));
+    }
+
+    #[test]
+    fn popular_alternatives_of_yours_lead_on_too() {
+        // the band has 1.e4 c5 (thin), so your alternatives there lead on
+        let band = vec![node("", 10_000, &[("e2e4", 9_000)]), node("e4", 9_000, &[("c7c5", 9_000)]), node("e4 c5", 1_000, &[("g1f3", 700), ("b1c3", 200)])];
+        let pooled = vec![
+            node("e4 c5", 200_000, &[("g1f3", 150_000), ("b1c3", 40_000), ("a2a3", 1_000)]),
+            node("e4 c5 Nf3", 150_000, &[]),
+            node("e4 c5 Nc3", 40_000, &[("b8c6", 30_000)]),
+            node("e4 c5 Nc3 Nc6", 30_000, &[]),
+            node("e4 c5 a3", 1_000, &[]),
+        ];
+        let mut out = AHashMap::new();
+        let f = Follow { own_pct: 0.03, ..F };
+        deep_walk(&band, &idx(&pooled), &f, true, &Evals::default(), &Evals::default(), &Default::default(), &mut out);
+        assert!(out.contains_key(&e("e4 c5 Nc3 Nc6")), "Nc3 (20%) is followed although Nf3 is the default");
+        assert!(!out.contains_key(&e("e4 c5 a3")), "a 0.5% move is not");
+        // past the band's data, only the default leads on: after 2.Nc3 Nc6 (pooled only) no alternatives
+        let pooled2 = vec![node("e4 c5 Nc3 Nc6", 30_000, &[("g1f3", 20_000), ("g2g3", 9_000)]), node("e4 c5 Nc3 Nc6 Nf3", 20_000, &[]), node("e4 c5 Nc3 Nc6 g3", 9_000, &[])];
+        let all: Vec<RawNode> = pooled.iter().chain(&pooled2).filter(|n| n.epd != e("e4 c5 Nc3 Nc6") || n.g == 30_000).cloned().collect();
+        let mut out2 = AHashMap::new();
+        deep_walk(&band, &idx(&all), &f, true, &Evals::default(), &Evals::default(), &Default::default(), &mut out2);
+        assert!(out2.contains_key(&e("e4 c5 Nc3 Nc6 Nf3")));
+        assert!(!out2.contains_key(&e("e4 c5 Nc3 Nc6 g3")), "no alternatives past the band's data");
     }
 
     #[test]
