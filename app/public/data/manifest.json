@@ -1,7 +1,7 @@
 {
-  "version": "2026-10-c4c049b",
+  "version": "2026-10-e2afe34",
   "month": "2026-10",
-  "built": "2026-11-15",
+  "built": "2026-12-12",
   "bands": [
     1000,
     1200,
@@ -99,49 +99,407 @@
       "sha256": "b09fbaa581f053feacb91fd31e0a795eaecc5972ca9ead2b1dcbe126fe1e8c95"
     },
     {
+      "name": "deep-7d718a2dd718cf68.json.gz",
+      "bytes": 17479,
+      "sha256": "c5534dc7e35e6bfd92c27bb61bb536fb19f2ffe88cb25eb7344f87a3e9f0f333"
+    },
+    {
+      "name": "deep-0a603d452fcd8af7.json.gz",
+      "bytes": 233,
+      "sha256": "8d26119ce3878da78beff947012b07d7bf53b4620a4711840875e8dec13b7b3c"
+    },
+    {
+      "name": "deep-eeb3312679c5fe3e.json.gz",
+      "bytes": 56833,
+      "sha256": "55ba5fa392bf863f0c77c962a9000ada61451f606cb86e27b93a37db114806c8"
+    },
+    {
+      "name": "deep-6976ea44ea4691f6.json.gz",
+      "bytes": 74241,
+      "sha256": "9279da43c6e66da372a11735cb71685e187fd2a2555737c60bcbe8a926618f62"
+    },
+    {
+      "name": "deep-126ce0c8e3d00f0c.json.gz",
+      "bytes": 216749,
+      "sha256": "df47f85c343e647def31a46fe779664233b19733661d861508d6299193cbbf38"
+    },
+    {
+      "name": "deep-1bea055aab2f2c1e.json.gz",
+      "bytes": 25997,
+      "sha256": "b65cd6addb0dca6df44a39aef4ba8e511267e7d3e7294b4f27aa3a5a1f8ad33f"
+    },
+    {
+      "name": "deep-d4ec451e006f49ab.json.gz",
+      "bytes": 11029,
+      "sha256": "cb9fe2fa96acbcf1e58b7353d3753567200e175167e47f0462bb71e851b0e896"
+    },
+    {
+      "name": "deep-2a7dffcfc69529b2.json.gz",
+      "bytes": 242,
+      "sha256": "07e9da5c827e21d5720040a733ea0ee39d9960388f2adac1ceca77fc736738f8"
+    },
+    {
+      "name": "deep-1ad4693e68daa45f.json.gz",
+      "bytes": 157684,
+      "sha256": "9323b64e0a9360c68cc892533f55006abd16adbc6a857ca7433bcf03538b7303"
+    },
+    {
+      "name": "deep-81f80b0b5fa8a919.json.gz",
+      "bytes": 42802,
+      "sha256": "42497b01cdbc3e60147011ee7fdcd88bad383900f14d9b256273165c9a33b433"
+    },
+    {
+      "name": "deep-c138ae2d184dae37.json.gz",
+      "bytes": 46850,
+      "sha256": "a7a2e9931a38cfcfa9cf573c0a6152c4c97406c16c868d09d0ff1358c53cc3dc"
+    },
+    {
+      "name": "deep-6515bcd208ff16fe.json.gz",
+      "bytes": 8332,
+      "sha256": "ea8850290b772d734c49c4bf8331d30cd124ab07db9b19cb2058e2c4053fd3d1"
+    },
+    {
+      "name": "deep-aec604a8f0017c11.json.gz",
+      "bytes": 20387,
+      "sha256": "ecfa6e6f741470acef10d78abedebdda5b5c673532b1e76f23f7dfec87148938"
+    },
+    {
+      "name": "deep-e0bc55bd17735cae.json.gz",
+      "bytes": 50799,
+      "sha256": "ce08f99d275ba80efc502a93537b37f200ba64a5269da68d4540866f39cecf45"
+    },
+    {
+      "name": "deep-7a0d4a54385bd57b.json.gz",
+      "bytes": 26055,
+      "sha256": "3369750a1ddcd166b8110bb766bd7f770b9b2a672df74072f2a622a6de66f337"
+    },
+    {
+      "name": "deep-a44fa06b3e3ec0d1.json.gz",
+      "bytes": 228373,
+      "sha256": "2d51588a0c6f34f2cf548531016bef0a98e33c2f8d2e43f1fa822b65a51d0a23"
+    },
+    {
+      "name": "deep-96645e7eafc33fe0.json.gz",
+      "bytes": 2634,
+      "sha256": "b061a6de3b2d97bd90056b4ceadd6ac6f9bcad3789f10fc41063cde52cdcf4c7"
+    },
+    {
+      "name": "deep-448ca98cfe56391a.json.gz",
+      "bytes": 27354,
+      "sha256": "85eecbfe776886719e620b29aaa1135011638b99c890af63cd67a897d0081440"
+    },
+    {
+      "name": "deep-d5ca80622724d83e.json.gz",
+      "bytes": 159,
+      "sha256": "bd926e4bf618c822edf7e5ebd3429a2db9407bf882dda7369d60d355e3393036"
+    },
+    {
+      "name": "deep-8c11e227f77833d3.json.gz",
+      "bytes": 247963,
+      "sha256": "9831436ac6f7d8293b6685c70611843b409340b749bd15f2040e06e5443db99f"
+    },
+    {
+      "name": "deep-092cadd62127a375.json.gz",
+      "bytes": 709123,
+      "sha256": "c40a6d6ed67e755934681a460062b2a60deadce5180823c966199c2d6faaa505"
+    },
+    {
+      "name": "deep-5c4341da500a8b02.json.gz",
+      "bytes": 88484,
+      "sha256": "d01e7d3a05b0a528553a9073dd13a8158b9b5cfc05bd8f0a4ee567ef02b5261e"
+    },
+    {
+      "name": "deep-36b62c5a5377d446.json.gz",
+      "bytes": 38359,
+      "sha256": "a00dd67dd10401c280731787aea1781aebb6c9c4e04110239b98376f06b902ec"
+    },
+    {
+      "name": "deep-d307210717ffc542.json.gz",
+      "bytes": 957906,
+      "sha256": "3f828364064986e5690a10f2608d492a8ba3ea514a555eed735a2115e5ef4e45"
+    },
+    {
+      "name": "deep-904980596f65d811.json.gz",
+      "bytes": 43211,
+      "sha256": "b1e0033208cd8908ec14c5f56e9791f8f63fb2bd3912f77aa172c67ad8059a90"
+    },
+    {
+      "name": "deep-5be36b4b147746af.json.gz",
+      "bytes": 58709,
+      "sha256": "4b1ae4e58a62a062168c9ea4f023926f89ab14fc85af9e0959c313f773110df1"
+    },
+    {
+      "name": "deep-3f552eb457aa7866.json.gz",
+      "bytes": 17154,
+      "sha256": "9e2c8661f83a077a9830687ea3bab7bb815d3e9aa456ff75c49ed97ad3e20589"
+    },
+    {
+      "name": "deep-d20fb3e9d5861e24.json.gz",
+      "bytes": 77618,
+      "sha256": "8f7705144f027d0d7111be39572a0f8f43a12af8c4f86e29408a01b16cbbfbeb"
+    },
+    {
+      "name": "deep-cd6cd43decb5e844.json.gz",
+      "bytes": 2465,
+      "sha256": "5396ac9ecbe2508e76e936ef2d6e4470f6011e5440e60538b2675fc5c5c1b083"
+    },
+    {
+      "name": "deep-8cae4dfb42a42afb.json.gz",
+      "bytes": 137047,
+      "sha256": "e48cef9cc99f14a5d8e70a4f0e583fe984642c1fdbe6fd874ce736244ec12fcf"
+    },
+    {
+      "name": "deep-3f7dca4701deafea.json.gz",
+      "bytes": 3919,
+      "sha256": "91ca68f11085dc0a2367bde5715020f86e5332122291257a0903284295cc9e4b"
+    },
+    {
+      "name": "deep-73f8ec263a2748da.json.gz",
+      "bytes": 55844,
+      "sha256": "588ca10f7a02aff977ae50e2f76819de7ada03e5b83fce3545b946887975f504"
+    },
+    {
+      "name": "deep-5a4d1987bfe69027.json.gz",
+      "bytes": 10285,
+      "sha256": "43785e8b3d76ff1e27c462f81e1663476ab8be3c6768ddc2a86943ce502627b4"
+    },
+    {
+      "name": "deep-ff81f9779dcf4750.json.gz",
+      "bytes": 115949,
+      "sha256": "f5c82043f7f40b674f81fa51968a146055f57e89ed7ff59bd0a475894b56897f"
+    },
+    {
+      "name": "deep-98df42b80c073d24.json.gz",
+      "bytes": 4193,
+      "sha256": "1ab6c589ec34c0d4ddbd448c29d7271b12d14e6a94638c4b3f049f70db78125d"
+    },
+    {
+      "name": "deep-10179f02b71e6fb7.json.gz",
+      "bytes": 51789,
+      "sha256": "7ea6fa382cbd09a179d540e1f766e93de8209f7a41906244b2a687a83c6479e1"
+    },
+    {
+      "name": "deep-541793d640f83c6b.json.gz",
+      "bytes": 64085,
+      "sha256": "d45b52d1c50ea18aba7f7b558709ba5ff3bb456215ca24b731ce2f623480d76b"
+    },
+    {
+      "name": "deep-04072fba16b3decf.json.gz",
+      "bytes": 30478,
+      "sha256": "17510505f11498c7621bca5f3257a796916122c80a1b2383cd3fb194a87f21ad"
+    },
+    {
+      "name": "deep-fca32b664e6ac599.json.gz",
+      "bytes": 188805,
+      "sha256": "20f76c6313bb379f39a8d1ca28b5520b8ecf3bed2e45014442296df44a3dac4d"
+    },
+    {
+      "name": "deep-f42f441ff85442ce.json.gz",
+      "bytes": 185114,
+      "sha256": "ffdab722b32ffe627fdb6d1a9dc6f0545076389c552937a59310d24fac1b3533"
+    },
+    {
+      "name": "deep-ea40dbfc10a3a5a8.json.gz",
+      "bytes": 168923,
+      "sha256": "83465f7ba91ab01ca890ceb5307255d7c5b50dd9e52abacaf5fdac4a01397e7b"
+    },
+    {
+      "name": "deep-73bca7d6d06c833b.json.gz",
+      "bytes": 867,
+      "sha256": "61a51cf7ad235f33b1575257cbf430427579dd1fb04ab5d7e972b05871858a20"
+    },
+    {
+      "name": "deep-b0fda2bf7196ed43.json.gz",
+      "bytes": 41380,
+      "sha256": "a22a9b6be94d133c07a28576ce789571e312dce29a9f2dd32b3e7316f90260d1"
+    },
+    {
+      "name": "deep-b398a88780972043.json.gz",
+      "bytes": 5864,
+      "sha256": "f50f232379766161f9e0a77f4ddab7dbc616de87061bccc2180a5103194ea49c"
+    },
+    {
+      "name": "deep-e51ed8f51153c6ae.json.gz",
+      "bytes": 98843,
+      "sha256": "a8776511beefa5b4f7b5d8339836c609d55bedcdfd97ab377c4c0d42c6dac152"
+    },
+    {
+      "name": "deep-6e1a6395e85aabf4.json.gz",
+      "bytes": 158912,
+      "sha256": "89a987f93c96d6717dc7dccde181f0755b4e929998cffe22279c67cec39f3f3f"
+    },
+    {
+      "name": "deep-3f104fdaaabba5d0.json.gz",
+      "bytes": 1460,
+      "sha256": "52f7deedaa5b585c27c28731ed7c4b5961dd5b7a0d89b8490f71aed35b3bf109"
+    },
+    {
+      "name": "deep-ac21c32cd9c2261e.json.gz",
+      "bytes": 714634,
+      "sha256": "536a6bc2326d542bc50413c4fda5cf8da82d4be48b9e115c9f74ff9ac3953024"
+    },
+    {
+      "name": "deep-98958e026175a784.json.gz",
+      "bytes": 53989,
+      "sha256": "19c19f9588d4aaa36d08521ea40054e4633d468162068578f50ac348511e0211"
+    },
+    {
+      "name": "deep-f1fd9b7cc0c4f102.json.gz",
+      "bytes": 57323,
+      "sha256": "991e847f82cccd8307d5e8955cfaafb1d9c2d250cd94ed8abb1c33c8594871bc"
+    },
+    {
+      "name": "deep-be1616c8f7d6d1da.json.gz",
+      "bytes": 20540,
+      "sha256": "322ea290c037140c1bc85310c2e5d74bd2c9a6ad2ac1794154e1c4e60f56f4f5"
+    },
+    {
+      "name": "deep-150fc630f963de9d.json.gz",
+      "bytes": 4392,
+      "sha256": "f8ad4a61d0aef094d92c1f17577a6abc455ce961ac7622bea84eb2fb50c978d1"
+    },
+    {
+      "name": "deep-bfd1dde2494b2ca2.json.gz",
+      "bytes": 450564,
+      "sha256": "2c6a597cfedbb9a1df29adfaff81fad182776203193786087d67991dda761468"
+    },
+    {
+      "name": "deep-3e70c96da87651d9.json.gz",
+      "bytes": 79966,
+      "sha256": "da2ce233e5059d664c44d646e66e68227c9f1f7b50f32296d018cd8d33b1f632"
+    },
+    {
+      "name": "deep-2c67ad34a348fd74.json.gz",
+      "bytes": 396779,
+      "sha256": "05ff1095f93df7a3a9d1daa6f848c64e3653b8b28ac8c5056db6edd1b7529934"
+    },
+    {
+      "name": "deep-dc6dcfcc76e775da.json.gz",
+      "bytes": 121613,
+      "sha256": "d3fc262d6b722e1b3d5efc0a6305ad34604c0a0d835c1ddfaa5538cab2f639d2"
+    },
+    {
+      "name": "deep-d881eaae7b4dc0c8.json.gz",
+      "bytes": 19441,
+      "sha256": "c906da2b8d00b7c887f8e778cb53a933af7fc0715a2d43b015dd037da68d00b5"
+    },
+    {
+      "name": "deep-e6d76c4cc5fbdaa7.json.gz",
+      "bytes": 1135461,
+      "sha256": "5bb35db051cd546034e1097ab5e1b66c1c2a4ebd2d34643c5e1eda3344218346"
+    },
+    {
+      "name": "deep-ca6e755dc16feda9.json.gz",
+      "bytes": 31064,
+      "sha256": "d56a6d08fd2f936a81318c52c4059d31e6ec13efd4de8c2e584882c7bf1ef872"
+    },
+    {
+      "name": "deep-f977c7de948cc2bf.json.gz",
+      "bytes": 16058,
+      "sha256": "d70211e034302d33922aa5514fa05027825d43f7a0fe6a834d8786d05b44df6c"
+    },
+    {
+      "name": "deep-84815ea626acb0f3.json.gz",
+      "bytes": 22246,
+      "sha256": "9b1e869ef9175aa4a7834dab3e5c75b7a7dbafafa94f78c6afd1dd42e1785459"
+    },
+    {
+      "name": "deep-8aebb54b53551ca6.json.gz",
+      "bytes": 10416,
+      "sha256": "5eb6c7f5aa9a0b483f8941f41df8812605d7b3e1ea39c60ffd01464add1ba6db"
+    },
+    {
+      "name": "deep-093e8fa5ee00b6f1.json.gz",
+      "bytes": 163206,
+      "sha256": "d9ac5391c9db8cf84e82d9576c505f0104b931cf2655625d6fd536cbf99af1d4"
+    },
+    {
+      "name": "deep-d3bb03a7c92186aa.json.gz",
+      "bytes": 14368,
+      "sha256": "37a02936aa5f58da137c3e5945a0997bcdd81a44e000f0cdea077a40f35c0ccd"
+    },
+    {
+      "name": "deep-69557c31253978ce.json.gz",
+      "bytes": 69947,
+      "sha256": "ca9cd60b1b08d710c4ba0e41e4cee357688fb59d5a2c835921988f703d644385"
+    },
+    {
+      "name": "deep-967309314c23a6db.json.gz",
+      "bytes": 297794,
+      "sha256": "57e13b379919073ce66edc1be855f911741dd81876d2aed753e9b7a60c2f8294"
+    },
+    {
       "name": "puzzles.json.gz",
       "bytes": 786853,
       "sha256": "b1111b8f4365cfc2c5a8f984298929067a7539bdd0a1d0db26de0da9bfd74dc4"
-    },
-    {
-      "name": "ideas-1000.json.gz",
-      "bytes": 314630,
-      "sha256": "f0f6ec12113ced746b146eec4f6e32fa0ebbea280b482163d80570d1657f0589"
-    },
-    {
-      "name": "ideas-1200.json.gz",
-      "bytes": 315001,
-      "sha256": "4084c918dab3d8b6b086aa710df1a0d445a005a922bc6cdc6a05a07157ea5636"
-    },
-    {
-      "name": "ideas-1400.json.gz",
-      "bytes": 308841,
-      "sha256": "457088da38f3338e4eb0fe4a176f41e4f423657be38b00ef6a4e269c4848fc12"
-    },
-    {
-      "name": "ideas-1600.json.gz",
-      "bytes": 302356,
-      "sha256": "4de2c06a47235c2f3acce25b547d2a97cb47f94a04bb8c39d8dbb006ad499ea0"
-    },
-    {
-      "name": "ideas-1800.json.gz",
-      "bytes": 307813,
-      "sha256": "ca3c5881b1212a14f398edf1c1734a5c512ebd41ad265ad8c737959c86273272"
-    },
-    {
-      "name": "ideas-2000.json.gz",
-      "bytes": 323483,
-      "sha256": "8b64a0233b231e75a40399e55e5733da23c620e1ce70981ffdbfd0c5b2466831"
-    },
-    {
-      "name": "ideas-2200.json.gz",
-      "bytes": 361063,
-      "sha256": "b84e548687fe15ad5f7b43ba0066ac7c141ebc730ab644959730379ce3c4c34f"
-    },
-    {
-      "name": "ideas-2400.json.gz",
-      "bytes": 200690,
-      "sha256": "c0bf4359128c72d108904999afd51c8e99cce09b14717a81cb2a40933cb5c844"
     }
-  ]
+  ],
+  "deep": {
+    "Alekhine Defense": "deep-7d718a2dd718cf68.json.gz",
+    "Amar Opening": "deep-0a603d452fcd8af7.json.gz",
+    "Benoni Defense": "deep-eeb3312679c5fe3e.json.gz",
+    "Bird Opening": "deep-6976ea44ea4691f6.json.gz",
+    "Bishop's Opening": "deep-126ce0c8e3d00f0c.json.gz",
+    "Blackmar-Diemer Gambit": "deep-1bea055aab2f2c1e.json.gz",
+    "Blackmar-Diemer Gambit Accepted": "deep-d4ec451e006f49ab.json.gz",
+    "Bogo-Indian Defense": "deep-2a7dffcfc69529b2.json.gz",
+    "Caro-Kann Defense": "deep-1ad4693e68daa45f.json.gz",
+    "Catalan Opening": "deep-81f80b0b5fa8a919.json.gz",
+    "Center Game": "deep-c138ae2d184dae37.json.gz",
+    "Czech Defense": "deep-6515bcd208ff16fe.json.gz",
+    "Danish Gambit Accepted": "deep-aec604a8f0017c11.json.gz",
+    "East Indian Defense": "deep-e0bc55bd17735cae.json.gz",
+    "Elephant Gambit": "deep-7a0d4a54385bd57b.json.gz",
+    "English Opening": "deep-a44fa06b3e3ec0d1.json.gz",
+    "English Orangutan": "deep-96645e7eafc33fe0.json.gz",
+    "Englund Gambit Declined": "deep-448ca98cfe56391a.json.gz",
+    "Formation": "deep-d5ca80622724d83e.json.gz",
+    "Four Knights Game": "deep-8c11e227f77833d3.json.gz",
+    "French Defense": "deep-092cadd62127a375.json.gz",
+    "Hungarian Opening": "deep-5c4341da500a8b02.json.gz",
+    "Indian Defense": "deep-36b62c5a5377d446.json.gz",
+    "Italian Game": "deep-d307210717ffc542.json.gz",
+    "King's Gambit Accepted": "deep-904980596f65d811.json.gz",
+    "King's Indian Attack": "deep-5be36b4b147746af.json.gz",
+    "King's Indian Attack, with e6": "deep-3f552eb457aa7866.json.gz",
+    "King's Indian Defense": "deep-d20fb3e9d5861e24.json.gz",
+    "King's Knight Opening": "deep-cd6cd43decb5e844.json.gz",
+    "King's Pawn Game": "deep-8cae4dfb42a42afb.json.gz",
+    "Lion Defense": "deep-3f7dca4701deafea.json.gz",
+    "London System": "deep-73f8ec263a2748da.json.gz",
+    "London System, with Be2": "deep-5a4d1987bfe69027.json.gz",
+    "Modern Defense": "deep-ff81f9779dcf4750.json.gz",
+    "Neo-Grünfeld Defense": "deep-98df42b80c073d24.json.gz",
+    "Nimzo-Indian Defense": "deep-10179f02b71e6fb7.json.gz",
+    "Nimzo-Larsen Attack": "deep-541793d640f83c6b.json.gz",
+    "Nimzowitsch Defense": "deep-04072fba16b3decf.json.gz",
+    "Petrov's Defense": "deep-fca32b664e6ac599.json.gz",
+    "Philidor Defense": "deep-f42f441ff85442ce.json.gz",
+    "Pirc Defense": "deep-ea40dbfc10a3a5a8.json.gz",
+    "Polish Opening": "deep-73bca7d6d06c833b.json.gz",
+    "Ponziani Opening": "deep-b0fda2bf7196ed43.json.gz",
+    "Pterodactyl Defense": "deep-b398a88780972043.json.gz",
+    "Queen's Gambit Accepted": "deep-e51ed8f51153c6ae.json.gz",
+    "Queen's Gambit Declined": "deep-6e1a6395e85aabf4.json.gz",
+    "Queen's Indian Defense, with e3": "deep-3f104fdaaabba5d0.json.gz",
+    "Queen's Pawn Game": "deep-ac21c32cd9c2261e.json.gz",
+    "Rapport-Jobava System": "deep-98958e026175a784.json.gz",
+    "Rat Defense": "deep-f1fd9b7cc0c4f102.json.gz",
+    "Richter-Veresov Attack": "deep-be1616c8f7d6d1da.json.gz",
+    "Rubinstein Opening": "deep-150fc630f963de9d.json.gz",
+    "Ruy Lopez": "deep-bfd1dde2494b2ca2.json.gz",
+    "Réti Opening": "deep-3e70c96da87651d9.json.gz",
+    "Scandinavian Defense": "deep-2c67ad34a348fd74.json.gz",
+    "Scotch Game": "deep-dc6dcfcc76e775da.json.gz",
+    "Semi-Slav Defense": "deep-d881eaae7b4dc0c8.json.gz",
+    "Sicilian Defense": "deep-e6d76c4cc5fbdaa7.json.gz",
+    "Slav Defense": "deep-ca6e755dc16feda9.json.gz",
+    "Tarrasch Defense": "deep-f977c7de948cc2bf.json.gz",
+    "Torre Attack": "deep-84815ea626acb0f3.json.gz",
+    "Trompowsky Attack": "deep-8aebb54b53551ca6.json.gz",
+    "Van't Kruijs Opening": "deep-093e8fa5ee00b6f1.json.gz",
+    "Vienna Gambit, with Max Lange Defense": "deep-d3bb03a7c92186aa.json.gz",
+    "Vienna Game": "deep-69557c31253978ce.json.gz",
+    "Zukertort Opening": "deep-967309314c23a6db.json.gz"
+  }
 }

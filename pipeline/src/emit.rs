@@ -22,6 +22,9 @@ pub struct Manifest {
     pub built: String,
     pub bands: Vec<u32>,
     pub files: Vec<FileEntry>,
+    /// opening family → deep file (docs/DATA_CONTRACT.md); absent without pooled counts
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub deep: std::collections::BTreeMap<String, String>,
 }
 
 pub fn gz_json<T: Serialize>(v: &T) -> Result<Vec<u8>> {

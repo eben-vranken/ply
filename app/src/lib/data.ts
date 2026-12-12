@@ -8,6 +8,8 @@ export interface TreeNode {
   o?: number;
   d: string;
   m: [uci: string, games: number, w: number, dr: number, b: number][];
+  /** 1: counts are from every rating (deep data), not the band's */
+  p?: 1;
 }
 export type Tree = Record<string, TreeNode>;
 
@@ -33,6 +35,8 @@ export interface Manifest {
   built: string;
   bands: number[];
   files: { name: string; bytes: number; sha256: string }[];
+  /** opening family → its deep file, which carries lines on past the band's data */
+  deep?: Record<string, string>;
 }
 
 export const BANDS = [1000, 1200, 1400, 1600, 1800, 2000];
@@ -124,6 +128,37 @@ export async function loadBand(band: number): Promise<Loaded> {
   let ideas: Ideas = {};
   try { if (i?.bytes) ideas = JSON.parse(await gunzipText(i.bytes)); } catch { /* without ideas, Learn reads the board only */ }
   return { openings, tree, ideas, version: m?.version ?? '', band };
+}
+
+/** The stored manifest, if any. */
+export async function storedManifest(): Promise<Manifest | null> {
+  const t = (await db.data.get('manifest.json'))?.text;
+  try { return t ? JSON.parse(t) : null; } catch { return null; }
+}
+
+/**
+ * Deep files for these opening families: downloads what is missing or changed (when online),
+ * then returns every stored one merged. Families without a deep file are skipped; a failed
+ * download is tried again next time.
+ */
+export async function loadDeep(families: Iterable<string>): Promise<Tree> {
+  const m = await storedManifest();
+  const names = [...new Set([...families].map((f) => m?.deep?.[f]).filter((n): n is string => !!n))];
+  const have = await db.data.bulkGet(names);
+  const out: Tree = {};
+  for (let i = 0; i < names.length; i++) {
+    const f = m!.files.find((x) => x.name === names[i]);
+    let row = have[i];
+    if (f && (!row || row.sha256 !== f.sha256)) {
+      try {
+        row = { name: names[i], bytes: await fetchBytes(names[i]), sha256: f.sha256, version: m!.version };
+        await db.data.put(row);
+      } catch { /* offline: use what is stored */ }
+    }
+    if (!row?.bytes) continue;
+    try { Object.assign(out, JSON.parse(await gunzipText(row.bytes))); } catch { /* a broken file: without it */ }
+  }
+  return out;
 }
 
 /** Is a newer data version published? */

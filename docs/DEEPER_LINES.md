@@ -60,6 +60,21 @@ Months 2026-09 (29.2 GB) and 2026-11 (30.9 GB) are not on disk and would be stre
 
 **Recommendation: the desktop.** It has the 2026-10 games and the eval database on disk, and the per-band counts and evaluations from the last build, so only the pooled pass over new months is network-bound. That's about 3 h (one extra month) or 5–6 h (two) against 9–12 h on the laptop, with twice the RAM headroom for the ~6–7 GB peak. Its one constraint is disk. 17 GB free is enough if the extra months are streamed and not kept, and the outputs and cache grow by tens of MB. Free some space first anyway, so a full disk can't stop the run.
 
+## Outcome (12 Dec 2026, desktop)
+
+Built on the desktop: 3 months (Sep–Nov 2026) downloaded in parallel (~10 MB/s in total), then a pooled pass over all 177M non-bullet games in ~40 min (exact counts in two passes, `pipeline/src/pooled.rs`), 3.7M positions with ≥ 50 games.
+
+What didn't work: merging the pooled counts into each band's tree. Every band file covers every opening, so the depth had to fit everywhere at once: 3.5M positions per band, cut to 25 MB it gained about one move and needed ~240 MB of memory on a phone; cut to 10 MB, about one move too, while 13% of today's default moves changed and a fifth of today's positions dropped out.
+
+What shipped: deep files, one per opening family (`docs/DATA_CONTRACT.md`). The band trees and traps are byte for byte what they were, so nothing about your cards changes; the app fetches a family's deep file when your lines stop early there and only adds to the band's data. 179k deep positions, 66 files, 7.9 MB in all (largest 1.1 MB). `npm run line-depth` (deep files loaded as the app would; `--band-only` for the bands alone):
+
+| From | Before (median · longest) | After |
+|---|---|---|
+| 1.d4 d5 2.Bf4, Black | 5 · 6–11 | 8–10 · 12–15 |
+| 1.e4 e5 2.Nf3 Nc6 3.Bc4, White | 5 · 7–11 | 8–9 · 13–20 |
+
+Limits: deep data follows the default move on your turn, so a line where you chose another move gets no deep data past it. Opening names stop where Lichess's list does; deep positions carry the nearest name.
+
 ## Prompt for the desktop
 
 > Read docs/DEEPER_LINES.md. Measure this machine the way the laptop was measured: CPU and threads, RAM total and available, free disk on the drive holding the repo, download speed from database.lichess.org (fetch ~20 s of `https://database.lichess.org/standard/lichess_db_standard_rated_2026-11.pgn.zst` with a byte range and don't keep it), Rust and Stockfish versions and paths, and what is in `pipeline/cache/` (sizes; whether raw counts and evals from the Nov 2026 build are there and reusable). Estimate the build time here as the note does for the laptop, and fill in a desktop column in the table above. Then tell me which machine should run the deeper-lines build, and why. Don't start the build or change the pipeline yet; commit and push only the updated note.

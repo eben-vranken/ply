@@ -4,14 +4,21 @@
 // (nodeMissing: the position is below the 50-game cut; noReplies: no reply passes 3% and 50 games).
 //   npm run line-depth -- "d4 d5 Bf4" b
 //   npm run line-depth -- "e4 e5 Nf3 Nc6 Bc4" w
+// With deep files in the manifest, lines go on in them as in the app (all families loaded);
+// --band-only measures the band's trees alone.
 import { readFileSync } from 'fs';
 import { gunzipSync } from 'zlib';
 import { Chess } from 'chess.js';
 
 type Node = { g: number; d: string; m: [string, number, ...number[]][] };
-const [startSan = 'd4 d5 Bf4', side = 'b'] = process.argv.slice(2);
+const [startSan = 'd4 d5 Bf4', side = 'b'] = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const dir = new URL('../public/data/', import.meta.url);
-const bands: number[] = JSON.parse(readFileSync(new URL('manifest.json', dir), 'utf8')).bands ?? [1000, 1200, 1400, 1600, 1800, 2000, 2200, 2400];
+const manifest = JSON.parse(readFileSync(new URL('manifest.json', dir), 'utf8'));
+const bands: number[] = manifest.bands ?? [1000, 1200, 1400, 1600, 1800, 2000, 2200, 2400];
+// deep data (every family, as if the app had loaded them all), unless --band-only
+const bandOnly = process.argv.includes('--band-only');
+const deep: Record<string, Node> = {};
+if (!bandOnly) for (const f of Object.values<string>(manifest.deep ?? {})) Object.assign(deep, JSON.parse(gunzipSync(readFileSync(new URL(f, dir))).toString()));
 
 /** Ply's EPD: en passant only when a capture is legal */
 const epd = (c: Chess) => {
@@ -31,11 +38,12 @@ for (const band of bands) {
   const why: Record<string, number> = {};
   const end = (mine: number, k: string) => { lens.push(mine); why[k] = (why[k] ?? 0) + 1; };
   const walk = (c: Chess, mine: number, ply: number) => {
-    const n = T[epd(c)];
+    const e = epd(c), n = T[e] ?? deep[e], dn = deep[e];
     if (!n) return end(mine, 'nodeMissing');
     if (mine >= 20 || ply > 60) return end(mine, 'cap');
-    if (c.turn() === side) return walk(play(c, n.d), mine + 1, ply + 1);
-    const rs = n.m.filter(([, g]) => g >= 50 && g / n.g >= 0.03);
+    // as the app: the band's move where it has one, replies from the band and the deep data
+    if (c.turn() === side) return walk(play(c, T[e]?.d || dn.d), mine + 1, ply + 1);
+    const rs = [T[e], dn].filter(Boolean).flatMap((x) => x.m.filter(([, g]) => g >= 50 && g / x.g >= 0.03)).filter(([u], i, a) => a.findIndex(([v]) => v === u) === i);
     if (!rs.length) return end(mine, 'noReplies');
     for (const [u] of rs) walk(play(c, u), mine, ply + 1);
   };

@@ -16,6 +16,7 @@ Moves are UCI everywhere (`e2e4`, `e1g1` for castling, `e7e8q` for promotion).
 | `traps-<band>.json.gz` | per band | Punish and Danger cards for one band |
 | `puzzles.json.gz` | global | filtered Lichess opening puzzles |
 | `ideas-<band>.json.gz` | per band, optional | the threat after a pass and the common moves that stop it (`ply-data ideas`) |
+| `deep-<id>.json.gz` | per opening family, optional | lines past the bands' data, all ratings; loaded when your lines reach the family |
 
 Bands: 1000, 1200, 1400, 1600, 1800, 2000. A band covers games where **both** players are rated band − 100 … band + 99 on Lichess.
 
@@ -61,6 +62,7 @@ interface TreeNode {
   o?: number;  // opening id: its own name, else the nearest named ancestor
   d: string;   // default move for the side to move (UCI)
   m: [uci: string, games: number, whiteWins: number, draws: number, blackWins: number][];
+  p?: 1;       // in deep files: g and m count games at every rating, not a band's
 }
 ```
 
@@ -68,6 +70,18 @@ interface TreeNode {
 - `m` lists every move played in at least 10 games, most played first. A move's child position may be below the 50-game cut and therefore missing from the tree; the app shows those rows without an eval and treats them as "the book ends here".
 - `d` is the most-played move whose resulting eval is within 30 cp of the position's eval (the best move), from the mover's view. If none qualifies, it is the engine's best move.
 - Counts come from lossy counting (see `pipeline/README.md`): any count can be low by at most about 10 games. Frequencies are `games / g`.
+
+## deep-&lt;id&gt;.json.gz
+
+Built with `--pooled-months` (`pipeline/README.md`): positions counted over every rating (no bullet) and several months, exactly, that carry each band's lines on past the band's own data. Same format as a tree (`Tree`, every node with `p: 1`). `manifest.json` maps each opening family (`Opening.family`) to its file in `deep`; `id` is a hash of the family name, stable across builds.
+
+What goes in, for every band and both colours, walking lines as the app generates them:
+- On the repertoire side's turn only its default move is followed: the band's where the band has the position, else the deep node's `d`. On the other side's turn, every reply with ≥ 3% and ≥ 50 games.
+- A position the band lacks is in the deep data if at least 50 games of every rating reach it.
+- A band position with fewer than 1,700 games (50 ÷ 3%: the band can't show every reply the app would teach) also has its deep node, for its replies.
+- A line you play off the default move has no deep data past that move.
+
+The app never lets deep data change what the band has (`app/src/lib/srs/lines.ts`): a position takes the band's node when there is one, your move there is the band's `d` (the deep node's only when the band has none), and opponent replies are the band's plus the deep node's. Deep files are fetched for the families where lines stop before your depth limit, stored with the other data, and fetched again when their `sha256` changes. `g` of a deep node is not comparable with a band node's.
 
 ## traps-&lt;band&gt;.json.gz
 

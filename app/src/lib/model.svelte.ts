@@ -3,10 +3,10 @@
 // `model.rev` ticks whenever they change, so views re-derive from it.
 import { app, save, onSave, replaceSettings, DEFAULTS, type Settings } from './state.svelte';
 import { db, rawDb, removeRows, removeReview, SYNCED, type CardRow, type RepRow, type ReviewRow, type Mode, type BookRow } from './db';
-import { ensureFiles, loadBand, newerVersion, BANDS, type Loaded, type Opening } from './data';
+import { ensureFiles, loadBand, loadDeep, newerVersion, BANDS, type Loaded, type Opening, type Tree } from './data';
 import { START_EPD, child, epdAfter, san, sans, moveOrder, turnOf, fenOf, hashId, type Side } from './chess';
 import { branchCues } from './cue';
-import { makeCtx, generate, pathTo, coverage, myMoves, replies, lineReplies, otherOrders, moveId, sectionOf, type Ctx, type Lines, type MoveSpec, type Section, type GenOpts, type Pos } from './srs/lines';
+import { makeCtx, nodeAt, generate, pathTo, coverage, myMoves, replies, lineReplies, otherOrders, moveId, sectionOf, type Ctx, type Lines, type MoveSpec, type Section, type GenOpts, type Pos } from './srs/lines';
 import { buildQueue, dayStart, NEAR_R, type QItem } from './srs/queue';
 import { grade, retrievability, stageOf, createEmptyCard, revive, Rating, type Stage, type Card } from './srs/fsrs';
 import { earnsCredit, HARD_DIFFICULTY } from './srs/credit';
@@ -29,6 +29,10 @@ export const model = $state({
 
 let D: Loaded | null = null;
 let ctx: Ctx | null = null;
+/** opening families whose deep files were asked for (with this band's data) */
+const deepAsked = new Set<string>();
+/** a position's node: the band's tree, else the deep data */
+const tnode = (e: string) => (ctx ? nodeAt(ctx, e) : undefined);
 const L: Partial<Record<Side, Lines>> = {};
 const rep = new Map<string, RepRow>();
 /** your own book: opponent replies your lines follow beyond the band's tree */
@@ -102,6 +106,7 @@ async function loadAll(band: number) {
   D = await loadBand(band);
   model.band = band;
   ctx = makeCtx(D.tree, D.openings);
+  deepAsked.clear();
   rep.clear();
   for (const r of await db.repertoire.toArray()) rep.set(rk(r.side, r.epd), r);
   book.clear();
@@ -143,7 +148,7 @@ export function openingAt(epd: string, path?: string[]): Opening | null {
     for (const u of path) { e = child(e, u); const id = ctx.named.get(e); if (id !== undefined) best = id; }
     if (best !== undefined) return D.openings[best];
   }
-  const o = D.tree[epd]?.o;
+  const o = tnode(epd)?.o;
   return o !== undefined ? D.openings[o] : null;
 }
 export function nameOf(epd: string, path?: string[]): [eco: string, name: string] {
@@ -163,7 +168,7 @@ export const currentAt = (side: Side, epd: string) => ({ moves: movesAt(side, ep
 /** every opponent reply your lines follow from a position, with its share of games */
 const oppReplies = (side: Side, epd: string, ply = 1) => (ctx ? lineReplies(ctx, bookAt, side, epd, ply === 0 ? 0.01 : app.replyPct / 100, 50) : []);
 /** the band's tree knows the position, or your own moves or book carry the line on */
-const reached = (side: Side, epd: string) => !!D?.tree[epd] || !!(turnOf(epd) === side ? mine(side, epd)?.length : bookAt(side, epd)?.length);
+const reached = (side: Side, epd: string) => !!tnode(epd) || !!(turnOf(epd) === side ? mine(side, epd)?.length : bookAt(side, epd)?.length);
 
 function starterRows(section: Section): RepRow[] {
   const rows: RepRow[] = [];
@@ -301,6 +306,36 @@ export function regenerate() {
   L.b = generate(ctx, mine, genOpts('b'), bookAt);
   newMoveSpecs = [...L.w.cards.values(), ...L.b.cards.values()].filter((s) => !cards.has(s.id));
   bump();
+  void extendDeep();
+}
+
+/**
+ * Lines that stop before your depth limit go on in the deep data of their opening family
+ * (docs/DATA_CONTRACT.md): fetch those families' deep files (stored for offline use), then
+ * regenerate. Each family is asked for once per data load, so this settles in a few rounds.
+ */
+async function extendDeep() {
+  if (!ctx || !D) return;
+  const want = new Set<string>();
+  const limit = depthLimit();
+  for (const Ls of [L.w, L.b]) {
+    if (!Ls) continue;
+    for (const leaf of Ls.leaves) {
+      const p = Ls.pos.get(leaf);
+      if (!p || p.mine >= limit) continue;
+      const o = (tnode(leaf) ?? (p.parent ? tnode(p.parent) : undefined))?.o;
+      const fam = o !== undefined ? D.openings[o]?.family : undefined;
+      if (fam && !deepAsked.has(fam)) want.add(fam);
+    }
+  }
+  if (!want.size) return;
+  for (const f of want) deepAsked.add(f);
+  const before = ctx;
+  let more: Tree;
+  try { more = await loadDeep(deepAsked); } catch { return; }
+  if (ctx !== before || !Object.keys(more).length) return; // the band changed meanwhile, or nothing new
+  ctx.deep = more;
+  regenerate();
 }
 
 /** Move cards whose position your lines no longer reach. */
@@ -423,7 +458,7 @@ function lineItem(side: Side, path: string[], dueIds: Set<string>, opts: { intro
       const id = moveId(side, e, u);
       const mineHere = movesAt(side, e);
       const other = mineHere.filter((m) => m !== u);
-      const at = e, node = D?.tree[at];
+      const at = e, node = tnode(at);
       // a branch: Birch says which of your moves this line wants
       const cue = other.length ? branchCues(at, mineHere, {
         share: (x) => { const row = node?.m.find((r) => r[0] === x); return node?.g && row ? row[1] / node.g : undefined; },
@@ -461,7 +496,7 @@ function segmentOf(side: Side, path: string[], asks: Record<number, Ask>, target
   const Ls = L[side];
   // a branch twin's line is about its target move, which is not due itself
   const due = Object.entries(asks).filter(([, a]) => a.graded || (target && a.card === target)).map(([k]) => +k);
-  const node = (e: string) => D?.tree[e];
+  const node = (e: string) => tnode(e);
   const top = (e: string) => node(e)?.m.reduce<[string, number] | null>((b, r) => (!b || r[1] > b[1] ? [r[0], r[1]] : b), null)?.[0];
   const { scrub, deviation } = segment({
     side, path, epds, due, top,
@@ -877,7 +912,7 @@ export async function applyOutcome(o: Outcome, mode: Mode): Promise<Applied> {
 
 /** Your next move in the line after this one and the most played reply to it (lib/teach.ts, "prepares"). */
 export function nextInLine(side: Side, epd: string, uci: string): { reply: string; move: string } | undefined {
-  const q = child(epd, uci), n = D?.tree[q];
+  const q = child(epd, uci), n = tnode(q);
   if (!n?.m.length) return;
   const reply = n.m.reduce((b, r) => (r[1] > b[1] ? r : b))[0];
   const move = movesAt(side, child(q, reply))[0];

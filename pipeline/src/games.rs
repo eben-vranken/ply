@@ -20,6 +20,7 @@ use std::sync::atomic::Ordering;
 use std::time::Instant;
 
 /// The bands the app ships by default. `ply-data build --bands` takes any list, e.g. adding 2200 and 2400.
+#[cfg_attr(not(test), allow(dead_code))]
 pub const BANDS: [u32; 6] = [1000, 1200, 1400, 1600, 1800, 2000];
 pub const PLIES: usize = 40;
 const BUCKET: u64 = 300_000;
@@ -64,6 +65,14 @@ pub struct Game {
 pub struct Filter {
     pub bands: Vec<u32>,
     pub full: Vec<bool>,
+    /// Take every rating (the pooled count): games go to band index 0.
+    pub any_rating: bool,
+}
+
+impl Filter {
+    pub fn any_rating() -> Self {
+        Filter { bands: vec![0], full: vec![false], any_rating: true }
+    }
 }
 
 impl Visitor for Filter {
@@ -100,7 +109,8 @@ impl Visitor for Filter {
         if !t.rated || t.result == 0 || t.tc < 180 {
             return ControlFlow::Break(None);
         }
-        match band_of(&self.bands, t.white, t.black) {
+        let band = if self.any_rating { Some(0) } else { band_of(&self.bands, t.white, t.black) };
+        match band {
             Some(b) if !self.full[b] => ControlFlow::Continue(Moves { band: b, result: t.result, pos: Chess::default(), path: Vec::with_capacity(PLIES) }),
             _ => ControlFlow::Break(None),
         }
@@ -139,12 +149,29 @@ struct NodeC {
     delta: u32,
 }
 #[derive(Clone, Copy, Default)]
-struct EdgeC {
-    n: u32,
-    w: u32,
-    d: u32,
-    b: u32,
+pub struct EdgeC {
+    pub n: u32,
+    pub w: u32,
+    pub d: u32,
+    pub b: u32,
     delta: u32,
+}
+
+impl EdgeC {
+    pub fn add_result(&mut self, result: u8) {
+        self.n += 1;
+        match result {
+            1 => self.w += 1,
+            2 => self.d += 1,
+            _ => self.b += 1,
+        }
+    }
+    pub fn merge(&mut self, o: &EdgeC) {
+        self.n += o.n;
+        self.w += o.w;
+        self.d += o.d;
+        self.b += o.b;
+    }
 }
 
 #[derive(Default)]
@@ -155,6 +182,11 @@ pub struct Counts {
 }
 
 impl Counts {
+    /// Counts known exactly (no lossy-counting error), e.g. from the pooled pass.
+    pub fn exact(nodes: AHashMap<u64, u32>, edges: AHashMap<u64, EdgeC>, games: u64) -> Counts {
+        Counts { nodes: nodes.into_iter().map(|(k, n)| (k, NodeC { n, delta: 0 })).collect(), edges, games }
+    }
+
     fn bucket(&self) -> u32 {
         (self.games / BUCKET + 1) as u32
     }
@@ -204,6 +236,9 @@ pub struct RawNode {
     pub ply: u8,
     /// [uci, games, white wins, draws, black wins], most played first
     pub m: Vec<(String, u32, u32, u32, u32)>,
+    /// Counts come from every rating (the pooled data), not from this band.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pooled: bool,
 }
 
 /// Rebuild the tree by walking from the start position along counted edges.
@@ -238,7 +273,7 @@ pub fn rebuild(c: &Counts, min_games: u32, min_edge: u32) -> Vec<RawNode> {
             }
         }
         moves.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
-        out.push(RawNode { epd: epd(&pos), g, ply, m: moves });
+        out.push(RawNode { epd: epd(&pos), g, ply, m: moves, pooled: false });
     }
     out
 }
@@ -283,7 +318,7 @@ pub fn count(srcs: &[String], opts: &StreamOpts, band_list: &[u32]) -> Result<Ve
     let input = source::zstd_chain(srcs.to_vec(), progress.clone())?;
     let mut reader = Reader::new(input);
     let mut bands: Vec<Counts> = (0..band_list.len()).map(|_| Counts::default()).collect();
-    let mut filter = Filter { bands: band_list.to_vec(), full: vec![false; band_list.len()] };
+    let mut filter = Filter { bands: band_list.to_vec(), full: vec![false; band_list.len()], any_rating: false };
     let t0 = Instant::now();
     let mut seen: u64 = 0;
     let mut last_report = Instant::now();
@@ -358,7 +393,7 @@ mod tests {
 
     fn games(pgn: &str) -> Vec<Game> {
         let mut r = Reader::new(std::io::Cursor::new(pgn.as_bytes().to_vec()));
-        let mut f = Filter { bands: BANDS.to_vec(), full: vec![false; BANDS.len()] };
+        let mut f = Filter { bands: BANDS.to_vec(), full: vec![false; BANDS.len()], any_rating: false };
         let mut out = vec![];
         while let Some(g) = r.read_game(&mut f).unwrap() {
             if let Some(g) = g {

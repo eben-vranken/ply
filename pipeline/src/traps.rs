@@ -22,6 +22,9 @@ pub struct TreeNode {
     pub o: Option<u32>,
     pub d: String,
     pub m: Vec<(String, u32, u32, u32, u32)>,
+    /// 1 when `g` and `m` count games at every rating (deep positions past the band's data)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub p: Option<u8>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -164,7 +167,7 @@ pub fn analyse(raw: &[RawNode], evals: &Evals, op_by_epd: &HashMap<String, u32>)
                 });
             }
         }
-        tree.insert(n.epd.clone(), TreeNode { g: n.g, e: ev.cp, o: own_o, d, m: n.m.clone() });
+        tree.insert(n.epd.clone(), TreeNode { g: n.g, e: ev.cp, o: own_o, d, m: n.m.clone(), p: n.pooled.then_some(1) });
     }
     Analysed { tree, traps }
 }

@@ -43,6 +43,20 @@ cargo run --release -- build --month 2026-10 --extra-months 2026-09,2026-08 \
 
 `--bands` takes any list of Lichess-rating bands (each counts games where both players are within band−100 … band+99). Bands already counted in the cache (`raw-<band>.json.gz`) are not counted again, so adding 2200 streams games for 2200 only; its new positions are looked up in the eval database without redoing the others (`evals-db.done` lists the bands joined). High-rated games are rare, so `--extra-months` carries the stream on into older months, each opened only when the one before runs out. The manifest lists the bands built and the app offers exactly those.
 
+## Deeper lines: pooled counts and deep files
+
+```
+cargo run --release -- build --month 2026-10 --cache cache/full \
+  --bands 1000,1200,1400,1600,1800,2000,2200,2400 \
+  --pooled-months 2026-09,2026-10,2026-11 --keep-downloads cache/downloads
+```
+
+A band's own games run out a few moves past an opening's named position. `--pooled-months` also counts every rating (still no bullet) over the months given, and writes deep files: one per opening family, with the pooled positions each band's lines reach past the band's data (your default move on your turn, every reply ≥ 3% and ≥ 50 games on the other; positions with ≥ `--pooled-min` games, default 50; thin band positions under `--band-trust` games, default 1,700 = 50 ÷ 3%, add their pooled replies). The app loads a family's file when your lines reach it. The band trees and traps are exactly what they are without pooled counts. Format and rules: `docs/DATA_CONTRACT.md`. Deep positions the eval DB lacks go through Stockfish at `--deep-sf-depth` (default 12).
+
+Why separate files: merged into the band trees, the same data had to cover every opening at once. Cut to a phone-safe size (10 MB per band, ~240 MB of memory at 25 MB) it gained about one move; split by family, 3 months of games (Sep–Nov 2026, 177M games) took the median line from 5 to 8–10 of your moves in 7.9 MB of deep files in all (`npm run line-depth`).
+
+Lossy counting over ~150M games would be off by ~500 games, so the pooled count is exact, in two passes over the same files: a count-min sketch (`--sketch-mb`, default 4096) finds every position that could reach the threshold, then those are counted exactly. Each pass parses on every core but one (`--threads`), ~160k games/s on a Ryzen 5 5600X. The months are read twice, so keep them on disk. The result is cached as `raw-pooled.json.gz`; delete it to recount. Positions the eval DB lacks are listed in `evals-db-miss.txt` so later builds don't search for them again. Peak memory is ~14 GB (the sketch, then the eval cache); a pooled pass over 3 months takes ~40 min, a rebuild from the cache ~2 min.
+
 ## Counting positions
 
 ```

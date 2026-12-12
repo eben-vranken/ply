@@ -142,6 +142,43 @@ describe('line generation', () => {
     // after 2.Nf3 every reply has < 50 games: the line ends there, nothing is lost
     expect(coverage(c, none, { side: 'w', depth: 5, replyPct: 0.03, minGames: 50 })).toBeCloseTo(1, 5);
   });
+
+  describe('deep data', () => {
+    // the band knows 1.e4 e5 2.Nf3 Nc6 only thinly; the deep data (all ratings) goes on
+    const band = treeFrom([[80, 'e4 e5 Nf3 Nc6'], [60, 'e4 c5']]);
+    const deep = treeFrom([[50_000, 'e4 e5 Nf3 Nc6 Bc4 Bc5'], [30_000, 'e4 e5 Nf3 Nc6 Bc4 Nf6'], [20_000, 'e4 e5 Nf3 d6 d4'], [9_000, 'e4 e5 Nf3 Nc6 Bb5 a6']]);
+    for (const n of Object.values(deep)) n.p = 1;
+    const after = (s: string) => epdAfter(sans2uci(s));
+    const sans2uci = (s: string) => { const c = new Chess(); return s.split(' ').map((x) => { const m = c.move(x); return m.from + m.to; }); };
+
+    it('carries a line on past the band, with your move from the deep data', () => {
+      const without = generate(makeCtx(band, []), none, { side: 'w', depth: 6, replyPct: 0.03 });
+      expect(without.pos.has(after('e4 e5 Nf3 Nc6 Bc4'))).toBe(false);
+      const L = generate({ ...makeCtx(band, []), deep }, none, { side: 'w', depth: 6, replyPct: 0.03 });
+      // Bc4 is the deep data's most played move after 2...Nc6, then both replies ≥ 3%
+      expect(L.cards.has(moveId('w', after('e4 e5 Nf3 Nc6'), 'f1c4'))).toBe(true);
+      expect(L.pos.has(after('e4 e5 Nf3 Nc6 Bc4 Bc5'))).toBe(true);
+      expect(L.pos.has(after('e4 e5 Nf3 Nc6 Bc4 Nf6'))).toBe(true);
+    });
+
+    it("adds replies where the band is thin, but your moves stay the band's", () => {
+      // after 1.e4 e5 2.Nf3 the band has only Nc6 (80 games); the deep data adds 2...d6
+      const L = generate({ ...makeCtx(band, []), deep }, none, { side: 'w', depth: 6, replyPct: 0.03 });
+      expect(L.pos.has(after('e4 e5 Nf3 d6'))).toBe(true);
+      // the band has 1.e4 (its only first move) and plays it, whatever the deep data says
+      const both = { ...band, [START_EPD]: { ...band[START_EPD], d: 'e2e4' } };
+      const deepRoot = { ...deep, [START_EPD]: { ...deep[START_EPD], d: 'd2d4' } };
+      const L2 = generate({ ...makeCtx(both, []), deep: deepRoot }, none, { side: 'w', depth: 6, replyPct: 0.03 });
+      expect(L2.cards.has(moveId('w', START_EPD, 'e2e4'))).toBe(true);
+      expect(L2.cards.has(moveId('w', START_EPD, 'd2d4'))).toBe(false);
+    });
+
+    it('changes nothing the band already has', () => {
+      const a = generate(makeCtx(band, []), none, { side: 'b', depth: 6, replyPct: 0.03 });
+      const b = generate({ ...makeCtx(band, []), deep }, none, { side: 'b', depth: 6, replyPct: 0.03 });
+      for (const id of a.cards.keys()) expect(b.cards.has(id)).toBe(true);
+    });
+  });
 });
 
 function card(over: Partial<CardRow> & { id: string }): CardRow {

@@ -11,11 +11,17 @@
 // Your own book (replies you imported or set in Explore) is followed as well: those
 // replies are in your lines whatever their frequency, and past the end of the
 // band's tree your lines go on as long as you have a move or a book reply.
+//
+// Deep data (docs/DATA_CONTRACT.md, deep files) only adds: it fills positions the band's
+// tree lacks, and adds its replies where it has a position the band's games are thin on.
+// Your moves come from the band's tree wherever it has the position.
 import { child, hashId, turnOf, START_EPD, type Side } from '../chess';
 import type { Tree, Opening } from '../data';
 
 export interface Ctx {
   tree: Tree;
+  /** deep data for the openings your lines reach, all ratings (loaded on demand) */
+  deep?: Tree;
   openings: Opening[];
   /** EPD → opening id for named positions */
   named: Map<string, number>;
@@ -83,20 +89,25 @@ export interface Lines {
   branches: Set<string>;
 }
 
+/** The band's node at a position, else the deep data's. */
+export const nodeAt = (ctx: Ctx, epd: string) => ctx.tree[epd] ?? ctx.deep?.[epd];
+
 export const moveId = (side: Side, epd: string, uci: string) => 'm' + hashId('move', side, epd, uci);
 
 export function myMoves(ctx: Ctx, mine: Mine, side: Side, epd: string): string[] {
   const own = mine(side, epd);
   if (own?.length) return own;
-  const d = ctx.tree[epd]?.d;
+  // the band's move where it has one, else the deep data's
+  const d = ctx.tree[epd]?.d || ctx.deep?.[epd]?.d;
   return d ? [d] : [];
 }
 
 export function replies(ctx: Ctx, epd: string, pct: number, minGames: number): [string, number][] {
-  const n = ctx.tree[epd];
-  if (!n || !n.g) return [];
   const out: [string, number][] = [];
-  for (const [u, g] of n.m) if (g >= minGames && g / n.g >= pct) out.push([u, g / n.g]);
+  for (const n of [ctx.tree[epd], ctx.deep?.[epd]]) {
+    if (!n || !n.g) continue;
+    for (const [u, g] of n.m) if (g >= minGames && g / n.g >= pct && !out.some(([m]) => m === u)) out.push([u, g / n.g]);
+  }
   return out;
 }
 
@@ -105,7 +116,7 @@ export function lineReplies(ctx: Ctx, book: Book | undefined, side: Side, epd: s
   const out = replies(ctx, epd, pct, minGames);
   const own = book?.(side, epd);
   if (own?.length) {
-    const n = ctx.tree[epd];
+    const n = nodeAt(ctx, epd);
     for (const u of own) {
       if (out.some(([m]) => m === u)) continue;
       const g = n?.m.find(([m]) => m === u)?.[1];
@@ -156,7 +167,7 @@ export function generate(ctx: Ctx, mine: Mine, o: GenOpts, book?: Book): Lines {
     }
     pos.set(p.epd, p);
     // past the tree, a line goes on only where you have a move or a book reply of your own
-    const known = ctx.tree[p.epd] || (turnOf(p.epd) === o.side ? mine(o.side, p.epd)?.length : book?.(o.side, p.epd)?.length);
+    const known = nodeAt(ctx, p.epd) || (turnOf(p.epd) === o.side ? mine(o.side, p.epd)?.length : book?.(o.side, p.epd)?.length);
     if (p.mine >= o.depth || !known) { leaves.add(p.epd); continue; }
     const next: Pos[] = [];
     if (turnOf(p.epd) === o.side) {
